@@ -59,8 +59,10 @@ async def test_coordinator_update_failed_when_bus_down(
 
     mock_controller.is_bus_connected = False
 
-    with pytest.raises(UpdateFailed):
+    with pytest.raises(UpdateFailed) as exc_info:
         await coordinator._async_update_data()
+
+    assert exc_info.value.translation_key == "bus_connection_lost"
 
 
 async def test_coordinator_returns_states_when_bus_up(
@@ -95,8 +97,10 @@ async def test_coordinator_setup_raises_not_ready_on_non_os_error(
 
     mock_controller.async_setup.side_effect = Exception("CAN init failed")
 
-    with pytest.raises(ConfigEntryNotReady):
+    with pytest.raises(ConfigEntryNotReady) as exc_info:
         await coordinator._async_setup()
+
+    assert exc_info.value.translation_key == "cannot_open_bus"
 
 
 async def test_coordinator_setup_failure_shuts_down_controller(

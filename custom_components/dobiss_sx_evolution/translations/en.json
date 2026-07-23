@@ -349,7 +349,7 @@
         "name": "CAN bus connected"
       },
       "max200_link": {
-        "name": "Max200 link"
+        "name": "Controller link"
       }
     },
     "sensor": {
@@ -373,7 +373,7 @@
   "services": {
     "refresh": {
       "name": "Refresh state",
-      "description": "Asks DOBISS to broadcast the current state of every output. Useful when Home Assistant's cached state is out of sync."
+      "description": "Asks the DOBISS controller to re-broadcast the current state of every output. Use this when entity states in Home Assistant look out of sync with reality."
     },
     "sync_clock": {
       "name": "Sync clock",
@@ -389,12 +389,18 @@
     },
     "clock_sync_failed": {
       "message": "Could not deliver the clock command to the Max200 over serial. Check the cable and the configured serial port."
+    },
+    "cannot_open_bus": {
+      "message": "Can't open the CAN bus connection ({connection}): {error}"
+    },
+    "bus_connection_lost": {
+      "message": "The CAN bus connection is down. The integration is reconnecting automatically."
     }
   },
   "issues": {
     "cannot_connect": {
       "title": "DOBISS CAN bus connection lost",
-      "description": "Home Assistant can no longer connect to the DOBISS CAN bus. Check that your connection device/daemon is available and your network/USB connection is healthy. Use **Reconfigure** on the DOBISS SX Evolution integration to update the connection settings if they have changed."
+      "description": "Home Assistant can no longer reach the DOBISS CAN bus at {connection}. Check that the socketcand daemon or USB adapter is available and that the network or USB link is healthy. Home Assistant has already opened a Reconnect dialog for this entry — open the notification, or go to the DOBISS SX Evolution integration page, to confirm or update the connection settings."
     }
   }
 }

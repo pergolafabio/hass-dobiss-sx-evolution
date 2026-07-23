@@ -145,8 +145,12 @@ class DobissCoordinator(DataUpdateCoordinator[dict[OutputKey, int]]):
         except Exception as err:
             await self.controller.async_shutdown()
             raise ConfigEntryNotReady(
-                f"Cannot open CAN connection "
-                f"{self.controller.connection.description}: {err}"
+                translation_domain=DOMAIN,
+                translation_key="cannot_open_bus",
+                translation_placeholders={
+                    "connection": self.controller.connection.description,
+                    "error": str(err),
+                },
             ) from err
         self.async_set_updated_data(dict(self.controller.states))
         self.config_entry.async_on_unload(
@@ -176,7 +180,9 @@ class DobissCoordinator(DataUpdateCoordinator[dict[OutputKey, int]]):
         observe the failure instead of receiving a stale cache silently.
         """
         if not self.controller.is_bus_connected:
-            raise UpdateFailed("Bus connection lost")
+            raise UpdateFailed(
+                translation_domain=DOMAIN, translation_key="bus_connection_lost"
+            )
         return dict(self.controller.states)
 
     @callback

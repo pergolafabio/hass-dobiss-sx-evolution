@@ -72,6 +72,9 @@ async def test_raise_repair_issue_creates_issue(hass: HomeAssistant) -> None:
     issue = issue_reg.async_get_issue(DOMAIN, ctrl._issue_id)
     assert issue is not None
     assert issue.translation_key == "cannot_connect"
+    assert issue.translation_placeholders == {
+        "connection": _TEST_CONNECTION.description
+    }
     assert ctrl._repair_issue_active is True
 
 

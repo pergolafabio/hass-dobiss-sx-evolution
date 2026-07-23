@@ -111,12 +111,7 @@ class SocketcandConnection:
     @property
     def repair_placeholders(self) -> dict[str, str]:
         """Translation placeholders for the cannot_connect repair issue."""
-        placeholders: dict[str, str] = {}
-        if self.host:
-            placeholders["host"] = self.host
-        if self.interface:
-            placeholders["interface"] = self.interface
-        return placeholders
+        return {"connection": self.description}
 
 
 @dataclass(frozen=True)
@@ -158,10 +153,7 @@ class UsbConnection:
     @property
     def repair_placeholders(self) -> dict[str, str]:
         """Translation placeholders for the cannot_connect repair issue."""
-        placeholders: dict[str, str] = {}
-        if self.device:
-            placeholders["device"] = self.device
-        return placeholders
+        return {"connection": self.description}
 
 
 type ConnectionConfig = SocketcandConnection | UsbConnection

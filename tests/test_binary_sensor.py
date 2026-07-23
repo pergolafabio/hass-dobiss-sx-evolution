@@ -57,7 +57,7 @@ async def test_max200_link_binary_sensor_not_created_without_link(
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert hass.states.get("binary_sensor.max200_max200_link") is None
+    assert hass.states.get("binary_sensor.max200_controller_link") is None
 
 
 async def test_max200_link_binary_sensor_created_and_tracks_coordinator(
@@ -86,14 +86,15 @@ async def test_max200_link_binary_sensor_created_and_tracks_coordinator(
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
 
-    state = hass.states.get("binary_sensor.max200_max200_link")
+    state = hass.states.get("binary_sensor.max200_controller_link")
     assert state is not None
     assert state.state == "on"
+    assert state.attributes["friendly_name"] == "Max200 Controller link"
 
     coordinator = entry.runtime_data
     coordinator.last_clock_sync_ok = False
     coordinator.async_set_updated_data(coordinator.data)
     await hass.async_block_till_done()
 
-    state = hass.states.get("binary_sensor.max200_max200_link")
+    state = hass.states.get("binary_sensor.max200_controller_link")
     assert state.state == "off"

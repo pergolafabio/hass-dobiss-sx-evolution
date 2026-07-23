@@ -2,6 +2,9 @@
   "services": {
     "refresh": {
       "service": "mdi:refresh"
+    },
+    "sync_clock": {
+      "service": "mdi:clock-sync-outline"
     }
   }
 }
