@@ -87,8 +87,8 @@ Created on the hub device:
 |---|---|---|
 | CAN bus connected | Binary sensor | On when the bus connection is active |
 | CAN bus reconnections | Sensor | How many times the integration has reconnected since the last HA restart |
-| Controller link | Binary sensor | On when the last clock sync to the Max200 succeeded. Only created when a Max200 serial port or TCP host is configured |
-| Last clock sync | Sensor (timestamp) | When the last clock sync to the Max200 was attempted. Only created when a Max200 serial port or TCP host is configured |
+| Controller link | Binary sensor | On when the last clock sync to the Max200 succeeded. Only created when a Max200 serial port or network address is configured |
+| Last clock sync | Sensor (timestamp) | When the last clock sync to the Max200 was attempted. Only created when a Max200 serial port or network address is configured |
 
 ## Prerequisites
 
@@ -184,7 +184,7 @@ on the first step.
 | socketcand port | `29536` | TCP port the daemon listens on |
 | CAN interface | `can0` | CAN interface name as configured in `socketcand` |
 | Max200 serial port | *optional* | Serial port of the Max200 master module (SX-kabel). Optional, enables clock sync and module import |
-| Max200 TCP host | *optional* | Hostname or IP address of the Max200 master module. Optional, enables clock sync and module import |
+| Max200 network address | *optional* | Hostname or IP address of the Max200 master module. Optional, enables clock sync and module import |
 
 **USB CAN adapter**
 
@@ -192,7 +192,7 @@ on the first step.
 |---|---|---|
 | Device path | *required* | Serial device path, picked from a dropdown of detected ports or typed manually (e.g. `/dev/ttyACM0`, `/dev/serial/by-id/...`) |
 | Max200 serial port | *optional* | Serial port of the Max200 master module (SX-kabel). Optional, enables clock sync and module import |
-| Max200 TCP host | *optional* | Hostname or IP address of the Max200 master module. Optional, enables clock sync and module import |
+| Max200 network address | *optional* | Hostname or IP address of the Max200 master module. Optional, enables clock sync and module import |
 
 The adapter is opened as an `slcan` bus at 115200 baud. The bus itself runs
 at 125 kbit/s (the Max200 line speed).
@@ -200,7 +200,7 @@ at 125 kbit/s (the Max200 line speed).
 The integration probes the connection before saving. If the probe fails, a
 `cannot_connect` error is shown and no entry is created.
 
-Filling in either the Max200 serial port or the Max200 TCP host unlocks two
+Filling in either the Max200 serial port or the Max200 network address unlocks two
 extra menu items on the DOBISS SX Evolution card: **Import modules from
 Max200** and **Import moods from Max200**. Fill in only one of the two
 fields, not both.
@@ -214,12 +214,12 @@ services** and click **Add module**.
 | Field | Required | Description |
 |---|---|---|
 | Module letter | Yes | Single letter A-Z identifying the module on the bus |
-| Friendly name | No | Defaults to `Module <letter>` |
+| Name | No | Defaults to `Module <letter>` |
 | Dimmable | No | Enable for dimmer modules. Applies brightness support to every light on this module |
 
 ### Importing modules from the Max200
 
-When a Max200 serial port or TCP host is configured, the DOBISS SX
+When a Max200 serial port or network address is configured, the DOBISS SX
 Evolution card offers an **Import modules from Max200** menu entry. It
 downloads the module list and output names from the Max200, then shows a
 preview/confirm step listing the modules that will be imported. An
@@ -232,7 +232,7 @@ exist are skipped.
 Every imported output starts out as a light. Change individual outputs to
 shutter or switch afterwards from the module's **Reconfigure** menu.
 
-Configuring either the serial port or the TCP host also enables clock
+Configuring either the serial port or the network address also enables clock
 sync: Home Assistant syncs the Max200 clock every 4 hours. If both are
 configured, the TCP connection is preferred.
 
@@ -268,11 +268,11 @@ and click **Add mood**.
 | Field | Required | Description |
 |---|---|---|
 | Mood number | Yes | The mood number from MaxTool's Sferen tab (0-99). Each number can only be used once |
-| Friendly name | No | Optional descriptive name, e.g. "All lights off" or "Coming home" |
+| Name | No | Optional descriptive name, e.g. "All lights off" or "Coming home" |
 
 Moods appear as scene entities in Home Assistant once added.
 
-When a Max200 serial port or TCP host is configured, the DOBISS SX
+When a Max200 serial port or network address is configured, the DOBISS SX
 Evolution card also offers an **Import moods from Max200** menu entry. It
 downloads mood names from the Max200 and creates mood subentries for any
 moods that are not already configured. Moods with no stored name, or with
@@ -298,9 +298,10 @@ This service takes no parameters.
 
 ### `dobiss_sx_evolution.sync_clock`
 
-Sends the current Home Assistant time to the Max200 controller now,
-instead of waiting for the periodic sync. Requires a Max200 serial port
-or TCP host to be configured on the integration.
+Sends the current time to the Max200 right away, instead of waiting for
+the automatic sync. The Max200 uses its own clock to run its timer
+programs. Needs a Max200 serial port or network address in the
+connection settings.
 
 This service takes no parameters.
 

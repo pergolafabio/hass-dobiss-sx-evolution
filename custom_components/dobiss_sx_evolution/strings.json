@@ -2,125 +2,131 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect to your SX Evolution's CAN bus",
-        "description": "Select your connection method: socketcand daemon or USB adapter."
+        "title": "Connect to your DOBISS system",
+        "description": "Home Assistant talks to your DOBISS installation over its CAN bus, the wire pair that links all your modules. Pick how this machine reaches that bus. If the CAN adapter is plugged into the machine running Home Assistant, pick USB. If the adapter sits on another computer (for example a Raspberry Pi near your electrical cabinet) and is shared over the network with socketcand, pick that.",
+        "data": {
+          "connection_type": "Connection"
+        },
+        "data_description": {
+          "connection_type": "Where your CAN adapter is plugged in: this machine, or another computer that shares it over the network."
+        }
       },
       "socketcand": {
-        "title": "Connect via socketcand",
-        "description": "The fields above connect Home Assistant to the DOBISS SX Evolution CAN bus through a socketcand daemon. This is the live link that carries light, switch, and cover state. Max200 serial port and Max200 TCP host below are optional and separate: both point at the same Max200 (DO5120) controller, just reached two different ways, and are only used for clock sync and importing modules. Fill in one of the two, not both. Configuring a Max200 serial port or TCP host also unlocks the Import modules and Import moods menu items.",
+        "title": "Connect through socketcand",
+        "description": "Enter where your socketcand server runs. This is the live connection that carries every light, shutter, and switch state.\n\nThe two Max200 fields are optional. They give Home Assistant a second, direct line to the Max200 controller, which is used to import your module and mood names and to keep the controller's clock on time. Fill in at most one of the two. If your Max200 is wired to your network, the network address is the easier option.",
         "data": {
           "host": "socketcand host",
           "port": "socketcand port",
           "interface": "CAN interface",
           "master_device": "Max200 serial port",
-          "max200_host": "Max200 TCP host"
+          "max200_host": "Max200 network address"
         },
         "data_description": {
-          "host": "Hostname or IP address of the machine running socketcand. For example: 192.168.1.10 or homeserver.local.",
-          "port": "TCP port socketcand is listening on. The default for this integration is 29536.",
-          "interface": "Name of the CAN interface on the socketcand host. The default for this integration is can0.",
-          "master_device": "Optional. The serial port of the Max200's SX cable (a USB-serial adapter, e.g. /dev/ttyUSB0 or COM3). Leave blank if you use the TCP host below or don't need clock sync / import.",
-          "max200_host": "Optional. IP or hostname of the Max200 on your network. Leave blank if you use the serial port above."
+          "host": "The name or IP address of the computer running socketcand, for example 192.168.1.10 or homeserver.local.",
+          "port": "The port socketcand listens on. Unless you changed it, this is 29536.",
+          "interface": "The name of the CAN interface on that computer. Usually can0.",
+          "master_device": "Optional. The USB serial adapter connected to the Max200's SX cable, for example /dev/ttyUSB0 or COM3. Leave empty if you fill in the network address below, or if you don't need importing and clock sync.",
+          "max200_host": "Optional. The IP address or name of the Max200 itself on your network. Leave empty if you use the serial port above."
         }
       },
       "reauth_socketcand": {
-        "title": "Reconnect to socketcand",
-        "description": "Home Assistant lost the connection. Confirm or update the socketcand details below. The Max200 serial port and Max200 TCP host fields are unrelated to the CAN bus link, optional, and are only used for clock sync and module import. Pick one of the two, not both.",
+        "title": "Reconnect to your DOBISS system",
+        "description": "Home Assistant lost the connection to your DOBISS bus. Check the socketcand details below and submit to reconnect. The two Max200 fields are separate from the bus connection: they are optional and only used for importing names and clock sync.",
         "data": {
           "host": "socketcand host",
           "port": "socketcand port",
           "interface": "CAN interface",
           "master_device": "Max200 serial port",
-          "max200_host": "Max200 TCP host"
+          "max200_host": "Max200 network address"
         },
         "data_description": {
-          "host": "Hostname or IP address of the machine running socketcand.",
-          "port": "TCP port socketcand is listening on (default 29536).",
-          "interface": "Name of the CAN interface on the socketcand host (typically can0).",
-          "master_device": "Optional. The serial port of the Max200's SX cable (a USB-serial adapter, e.g. /dev/ttyUSB0 or COM3). Leave blank if you use the TCP host below or don't need clock sync / import.",
-          "max200_host": "Optional. IP or hostname of the Max200 on your network. Leave blank if you use the serial port above."
+          "host": "The name or IP address of the computer running socketcand.",
+          "port": "The port socketcand listens on. Unless you changed it, this is 29536.",
+          "interface": "The name of the CAN interface on that computer. Usually can0.",
+          "master_device": "Optional. The USB serial adapter connected to the Max200's SX cable, for example /dev/ttyUSB0 or COM3. Fill in this or the network address below, not both.",
+          "max200_host": "Optional. The IP address or name of the Max200 itself on your network."
         }
       },
       "reauth_usb": {
-        "title": "Reconnect USB CAN adapter",
-        "description": "Home Assistant lost the connection. Confirm or update the USB CAN adapter details below. The Max200 serial port and Max200 TCP host fields are unrelated to the CAN bus link, optional, and are only used for clock sync and module import. Pick one of the two, not both.",
+        "title": "Reconnect to your DOBISS system",
+        "description": "Home Assistant lost the connection to your DOBISS bus. Check that the USB CAN adapter is still plugged in, confirm the device below, and submit to reconnect. The two Max200 fields are separate from the bus connection: they are optional and only used for importing names and clock sync.",
         "data": {
           "device": "Device path",
           "master_device": "Max200 serial port",
-          "max200_host": "Max200 TCP host"
+          "max200_host": "Max200 network address"
         },
         "data_description": {
-          "device": "Pick a detected serial port, or type a path manually (e.g. /dev/serial/by-id/..., /dev/ttyACM0).",
-          "master_device": "Optional. The serial port of the Max200's SX cable (a USB-serial adapter, e.g. /dev/ttyUSB0 or COM3). Leave blank if you use the TCP host below or don't need clock sync / import.",
-          "max200_host": "Optional. IP or hostname of the Max200 on your network. Leave blank if you use the serial port above."
+          "device": "Pick your adapter from the list, or type the path yourself (for example /dev/serial/by-id/... or /dev/ttyACM0).",
+          "master_device": "Optional. The USB serial adapter connected to the Max200's SX cable, for example /dev/ttyUSB0 or COM3. Fill in this or the network address below, not both.",
+          "max200_host": "Optional. The IP address or name of the Max200 itself on your network."
         }
       },
       "usb_manual": {
-        "title": "Connect via USB CAN adapter",
-        "description": "The device path above connects Home Assistant to the DOBISS SX Evolution CAN bus directly through a USB CAN adapter like Canable, Lawicel, or other compatible devices. This is the live link that carries light, switch, and cover state. Max200 serial port and Max200 TCP host below are optional and separate: both point at the same Max200 (DO5120) controller, just reached two different ways, and are only used for clock sync and importing modules. Fill in one of the two, not both. Configuring a Max200 serial port or TCP host also unlocks the Import modules and Import moods menu items.",
+        "title": "Connect through a USB CAN adapter",
+        "description": "Pick the USB CAN adapter that is wired to your DOBISS bus. Adapters that speak the slcan protocol work, such as CANable or Lawicel ones. This is the live connection that carries every light, shutter, and switch state.\n\nThe two Max200 fields are optional. They give Home Assistant a second, direct line to the Max200 controller, which is used to import your module and mood names and to keep the controller's clock on time. Fill in at most one of the two.",
         "data": {
           "device": "Device path",
           "master_device": "Max200 serial port",
-          "max200_host": "Max200 TCP host"
+          "max200_host": "Max200 network address"
         },
         "data_description": {
-          "device": "Pick a detected serial port, or type a path manually (e.g. /dev/serial/by-id/..., /dev/ttyACM0).",
-          "master_device": "Optional. The serial port of the Max200's SX cable (a USB-serial adapter, e.g. /dev/ttyUSB0 or COM3). Leave blank if you use the TCP host below or don't need clock sync / import.",
-          "max200_host": "Optional. IP or hostname of the Max200 on your network. Leave blank if you use the serial port above."
+          "device": "Pick your adapter from the list, or type the path yourself (for example /dev/serial/by-id/... or /dev/ttyACM0).",
+          "master_device": "Optional. The USB serial adapter connected to the Max200's SX cable, for example /dev/ttyUSB0 or COM3. Leave empty if you fill in the network address below, or if you don't need importing and clock sync.",
+          "max200_host": "Optional. The IP address or name of the Max200 itself on your network. Leave empty if you use the serial port above."
         }
       },
       "reconfigure": {
-        "title": "Reconfigure connection",
-        "description": "Update how Home Assistant connects to your DOBISS SX Evolution CAN bus.",
+        "title": "Change your DOBISS connection",
+        "description": "Change how Home Assistant reaches your DOBISS CAN bus.",
         "data": {
-          "connection_type": "Connection type"
+          "connection_type": "Connection"
         },
         "data_description": {
-          "connection_type": "How Home Assistant connects to the DOBISS CAN bus: socketcand daemon or USB adapter."
+          "connection_type": "Where your CAN adapter is plugged in: this machine, or another computer that shares it over the network."
         }
       },
       "reconfigure_socketcand": {
-        "title": "Reconfigure connection (socketcand + optional Max200 link)",
-        "description": "Update the socketcand connection details for the DOBISS SX Evolution CAN bus, plus the optional Max200 serial port or TCP host used only for clock sync and module import. Pick one of the two, not both. Configuring a Max200 serial port or TCP host also unlocks the Import modules and Import moods menu items.",
+        "title": "socketcand settings",
+        "description": "Update where your socketcand server runs. The two Max200 fields stay optional: fill in at most one of them to enable importing names and clock sync, which also unlocks the Import modules and Import moods menu items.",
         "data": {
           "host": "socketcand host",
           "port": "socketcand port",
           "interface": "CAN interface",
           "master_device": "Max200 serial port",
-          "max200_host": "Max200 TCP host"
+          "max200_host": "Max200 network address"
         },
         "data_description": {
-          "host": "Hostname or IP address of the machine running socketcand.",
-          "port": "TCP port socketcand is listening on (default 29536).",
-          "interface": "Name of the CAN interface on the socketcand host (typically can0).",
-          "master_device": "Optional. The serial port of the Max200's SX cable (a USB-serial adapter, e.g. /dev/ttyUSB0 or COM3). Leave blank if you use the TCP host below or don't need clock sync / import.",
-          "max200_host": "Optional. IP or hostname of the Max200 on your network. Leave blank if you use the serial port above."
+          "host": "The name or IP address of the computer running socketcand.",
+          "port": "The port socketcand listens on. Unless you changed it, this is 29536.",
+          "interface": "The name of the CAN interface on that computer. Usually can0.",
+          "master_device": "Optional. The USB serial adapter connected to the Max200's SX cable, for example /dev/ttyUSB0 or COM3. Fill in this or the network address below, not both.",
+          "max200_host": "Optional. The IP address or name of the Max200 itself on your network."
         }
       },
       "reconfigure_usb": {
-        "title": "Reconfigure connection (USB adapter + optional Max200 link)",
-        "description": "Update the USB CAN adapter connection details for the DOBISS SX Evolution CAN bus, plus the optional Max200 serial port or TCP host used only for clock sync and module import. Pick one of the two, not both. Configuring a Max200 serial port or TCP host also unlocks the Import modules and Import moods menu items.",
+        "title": "USB adapter settings",
+        "description": "Update which USB CAN adapter connects Home Assistant to your DOBISS bus. The two Max200 fields stay optional: fill in at most one of them to enable importing names and clock sync, which also unlocks the Import modules and Import moods menu items.",
         "data": {
           "device": "Device path",
           "master_device": "Max200 serial port",
-          "max200_host": "Max200 TCP host"
+          "max200_host": "Max200 network address"
         },
         "data_description": {
-          "device": "Pick a detected serial port, or type a path manually (e.g. /dev/serial/by-id/..., /dev/ttyACM0).",
-          "master_device": "Optional. The serial port of the Max200's SX cable (a USB-serial adapter, e.g. /dev/ttyUSB0 or COM3). Leave blank if you use the TCP host below or don't need clock sync / import.",
-          "max200_host": "Optional. IP or hostname of the Max200 on your network. Leave blank if you use the serial port above."
+          "device": "Pick your adapter from the list, or type the path yourself (for example /dev/serial/by-id/... or /dev/ttyACM0).",
+          "master_device": "Optional. The USB serial adapter connected to the Max200's SX cable, for example /dev/ttyUSB0 or COM3. Fill in this or the network address below, not both.",
+          "max200_host": "Optional. The IP address or name of the Max200 itself on your network."
         }
       }
     },
     "error": {
-      "cannot_connect": "Couldn't connect to the CAN bus. Check your connection settings and that the device/daemon is available.",
-      "invalid_connection_type": "Select a valid connection type."
+      "cannot_connect": "Couldn't reach the CAN bus. Check the details and make sure the adapter or socketcand server is up.",
+      "invalid_connection_type": "Pick one of the two connection options."
     },
     "abort": {
       "already_configured": "This DOBISS connection is already set up in Home Assistant.",
-      "reauth_successful": "Reconnected to the DOBISS CAN bus.",
+      "reauth_successful": "Reconnected to your DOBISS system.",
       "reconfigure_successful": "[%key:common::config_flow::abort::reconfigure_successful%]",
-      "no_outputs_to_remove": "This module doesn't have any outputs to remove yet."
+      "no_outputs_to_remove": "This module has no outputs to remove yet."
     }
   },
   "config_subentries": {
@@ -132,20 +138,20 @@
       "step": {
         "user": {
           "title": "Import modules from Max200",
-          "description": "The following modules will be imported from the Max200:\n\n{modules}\n\nEvery output is imported as a light. Tick any module below that is a dimmer module, so its lights get a brightness slider. You can change individual output types (light, shutter, switch) afterwards from each module's Reconfigure menu.",
+          "description": "Found these modules on your Max200:\n\n{modules}\n\nEverything is imported as a light, with the names you gave the outputs in MaxTool. If some of these are dimmer modules, tick them below so their lights get a brightness slider. Outputs that are really shutters or switches can be changed afterwards through the module's Reconfigure menu.",
           "data": {
             "dimmer_modules": "Dimmer modules"
           },
           "data_description": {
-            "dimmer_modules": "Optional. Modules whose lights should support brightness."
+            "dimmer_modules": "Which of the found modules are dimmers. Leave empty if none are."
           }
         }
       },
       "abort": {
-        "import_successful": "Imported {count} new module(s) from the Max200.",
-        "import_failed": "Could not connect to the Max200. Check the serial port or TCP host and that the controller is powered on.",
-        "no_new_modules": "All modules from the Max200 are already configured.",
-        "no_max200_connection": "No Max200 connection configured. Set a TCP host or serial port in the connection settings."
+        "import_successful": "Imported {count} new module(s) from your Max200.",
+        "import_failed": "Couldn't reach the Max200. Check the serial port or network address, and that the controller has power.",
+        "no_new_modules": "Every module on the Max200 is already set up here.",
+        "no_max200_connection": "There is no Max200 serial port or network address configured yet. Add one through the connection settings first."
       }
     },
     "mood_import": {
@@ -156,14 +162,14 @@
       "step": {
         "user": {
           "title": "Import moods from Max200",
-          "description": "Download mood names from the Max200 controller. Moods that already exist will be skipped. Manual \"Add mood\" is still available for moods without a stored name."
+          "description": "Reads the mood names stored on your Max200 and adds each named mood as a scene. Moods you already added are left alone."
         }
       },
       "abort": {
-        "import_successful": "Imported {count} mood(s) from the Max200. Moods with no name or with the placeholder name \"-\" were skipped -- add those manually with Add mood if you need them.",
-        "import_failed": "Could not connect to the Max200. Check the serial port or TCP host and that the controller is powered on.",
-        "no_new_moods": "All named moods from the Max200 are already configured. Moods with no name or with the placeholder name \"-\" were skipped -- add those manually with Add mood if you need them.",
-        "no_max200_connection": "No Max200 connection configured. Set a TCP host or serial port in the connection settings."
+        "import_successful": "Imported {count} mood(s) from your Max200. Moods without a name (or named \"-\") were skipped. You can still add those by hand with Add mood.",
+        "import_failed": "Couldn't reach the Max200. Check the serial port or network address, and that the controller has power.",
+        "no_new_moods": "Every named mood on the Max200 is already set up here. Moods without a name (or named \"-\") are never imported. You can add those by hand with Add mood.",
+        "no_max200_connection": "There is no Max200 serial port or network address configured yet. Add one through the connection settings first."
       }
     },
     "mood": {
@@ -174,31 +180,31 @@
       },
       "step": {
         "user": {
-          "title": "Add a DOBISS mood",
-          "description": "Enter the mood number as configured in MaxTool. You can find the number in the Sferen (moods) tab. A mood appears as a scene entity in Home Assistant.",
+          "title": "Add a mood",
+          "description": "Moods are the scenes programmed into your DOBISS system, like everything off when you leave the house. In MaxTool they live in the Sferen tab, numbered 0 to 99. Enter one of those numbers here and it becomes a scene in Home Assistant.",
           "data": {
             "mood_number": "Mood number",
-            "name": "Friendly name"
+            "name": "Name"
           },
           "data_description": {
-            "mood_number": "The mood number from MaxTool (0-99). Each number can only be used once.",
-            "name": "Optional. A descriptive name like \"All lights off\" or \"Coming home\"."
+            "mood_number": "The number of the mood in MaxTool's Sferen tab (0 to 99). Each number can be added once.",
+            "name": "Optional. What to call the scene in Home Assistant, for example \"All lights off\" or \"Coming home\"."
           }
         },
         "reconfigure": {
-          "title": "Reconfigure mood",
-          "description": "Update the friendly name of this mood. The mood number cannot be changed after creation.",
+          "title": "Rename mood",
+          "description": "Give this mood a different name. The mood number itself can't change; remove the mood and add it again if you picked the wrong number.",
           "data": {
-            "name": "Friendly name"
+            "name": "Name"
           },
           "data_description": {
-            "name": "A descriptive name for this mood."
+            "name": "What to call the scene in Home Assistant."
           }
         }
       },
       "error": {
-        "mood_number_out_of_range": "Mood number must be between 0 and 99.",
-        "mood_already_exists": "A mood with that number already exists."
+        "mood_number_out_of_range": "Mood numbers run from 0 to 99.",
+        "mood_already_exists": "You already added the mood with that number."
       },
       "abort": {
         "reconfigure_successful": "Mood updated."
@@ -212,22 +218,22 @@
       },
       "step": {
         "user": {
-          "title": "Add a DOBISS module",
-          "description": "Each physical DOBISS module gets its own entry here. Once added, you'll be able to attach lights and shutters to it.",
+          "title": "Add a module",
+          "description": "Every DOBISS module in your electrical cabinet has a letter: the first is A, the second B, and so on. You can see them in MaxTool. Add one module here, then attach its lights, shutters, and switches to it.",
           "data": {
             "module": "Module letter",
-            "name": "Friendly name",
+            "name": "Name",
             "dimmable": "This is a dimmer module"
           },
           "data_description": {
-            "module": "The letter assigned to the DOBISS module (A, B, C, ...). Each letter can only be used once.",
-            "name": "Optional. Use a name like \"Kitchen lights\" or \"Ground floor\" instead of the default \"Module A\".",
-            "dimmable": "Turn this on if the physical module is a dimmer. Every light on it will then expose a brightness slider. Relay modules should leave this off."
+            "module": "The letter of this module. Each letter can be added once.",
+            "name": "Optional. A name that tells you which module this is, for example \"Cabinet ground floor\". Without one it shows as \"Module A\".",
+            "dimmable": "Turn this on for a dimmer module. Its lights get a brightness slider. Lights on a relay module can only switch on and off."
           }
         },
         "reconfigure": {
-          "title": "Reconfigure module",
-          "description": "Manage this module's lights, shutters, and switches. Changes are saved immediately after each step, so you can add several outputs in a row and pick Done when you're finished.",
+          "title": "Set up this module's outputs",
+          "description": "Add, change, or remove the lights, shutters, and switches on this module. Every change is saved right away and you come back to this menu, so you can work through all outputs in one go. Pick Done when you're finished.",
           "menu_options": {
             "add_light": "Add a light",
             "add_shutter": "Add a shutter",
@@ -240,50 +246,50 @@
         },
         "add_light": {
           "title": "Add a light",
-          "description": "Pick the output this light is wired to. Whether it dims or just toggles is determined by the module's dimmer setting. After saving you'll return to this menu so you can add the next output right away.",
+          "description": "Pick the output this light is wired to. In MaxTool the outputs are numbered per module: output 1 on module A is A1. Whether the light can dim follows from the module's dimmer setting.",
           "data": {
             "output": "Output number",
-            "name": "Friendly name"
+            "name": "Name"
           },
           "data_description": {
-            "output": "The output number on the module this light is wired to (1, 2, 3, ...). Each output can only be used by one light, shutter, or switch.",
-            "name": "Optional. The name Home Assistant will show, for example \"Kitchen ceiling\" or \"Reading lamp\"."
+            "output": "The output the light is wired to (1 to 12). Each output can carry one light, shutter, or switch.",
+            "name": "Optional. What to call the light in Home Assistant, for example \"Kitchen ceiling\" or \"Reading lamp\"."
           }
         },
         "add_shutter": {
           "title": "Add a shutter",
-          "description": "Shutters use two outputs on the same module: one drives the motor up and the other drives it down. After saving you'll return to this menu so you can add the next output right away.",
+          "description": "A shutter takes two outputs on the same module: one drives the motor up, the other drives it down.",
           "data": {
             "up_output": "Up output",
             "down_output": "Down output",
-            "name": "Friendly name"
+            "name": "Name"
           },
           "data_description": {
-            "up_output": "The output number wired to the motor's UP direction.",
-            "down_output": "The output number wired to the motor's DOWN direction. Must differ from the up output.",
-            "name": "Optional. The name Home Assistant will show, for example \"Living room blind\" or \"Bedroom screen\"."
+            "up_output": "The output wired to the up direction of the motor.",
+            "down_output": "The output wired to the down direction. This has to be a different output than up.",
+            "name": "Optional. What to call the shutter in Home Assistant, for example \"Living room blind\"."
           }
         },
         "add_switch": {
           "title": "Add a switch",
-          "description": "Pick the output this switch is wired to. Use this for generic on/off relay outputs that are not lights or shutters. After saving you'll return to this menu so you can add the next output right away.",
+          "description": "Pick the output this switch is wired to. Use a switch for on/off outputs that aren't lights or shutters, like a socket or a valve.",
           "data": {
             "output": "Output number",
-            "name": "Friendly name"
+            "name": "Name"
           },
           "data_description": {
-            "output": "The output number on the module this switch is wired to (1, 2, 3, ...). Each output can only be used by one light, shutter, or switch.",
-            "name": "Optional. The name Home Assistant will show for this switch."
+            "output": "The output the switch is wired to (1 to 12). Each output can carry one light, shutter, or switch.",
+            "name": "Optional. What to call the switch in Home Assistant."
           }
         },
         "remove_output": {
           "title": "Remove an output",
-          "description": "Pick the light, shutter, or switch you want to remove from this module. Its Home Assistant entity will disappear on the next reload.",
+          "description": "Pick the light, shutter, or switch to remove from this module. Its entity disappears from Home Assistant right after.",
           "data": {
             "output": "Output"
           },
           "data_description": {
-            "output": "Lists every output currently configured on this module."
+            "output": "Everything currently set up on this module."
           }
         },
         "edit_output": {
@@ -293,56 +299,56 @@
             "output": "Output"
           },
           "data_description": {
-            "output": "Lists every output currently configured on this module."
+            "output": "Everything currently set up on this module."
           }
         },
         "edit_output_type": {
           "title": "Change output type",
-          "description": "Pick the new type for this output.",
+          "description": "Pick what this output really is. Handy after an import, which brings everything in as a light.",
           "data": {
             "type": "Type"
           },
           "data_description": {
-            "type": "The entity type: light, shutter, or switch."
+            "type": "Light, shutter, or switch."
           }
         },
         "edit_output_down": {
           "title": "Shutter outputs",
-          "description": "The selected output drives the motor up. Enter the output wired to the motor's down direction.",
+          "description": "The output you picked drives the motor up. Now pick the output wired to the down direction.",
           "data": {
             "down_output": "Down output"
           },
           "data_description": {
-            "down_output": "The output number wired to the motor's DOWN direction. Must differ from the up output."
+            "down_output": "The output wired to the down direction. This has to be a different output than up."
           }
         },
         "edit_module": {
           "title": "Edit module settings",
-          "description": "Update this module's letter, name, or dimmer setting. Toggling the dimmer flag applies to every light already on this module. They will switch between brightness-capable and on/off after the next reload.",
+          "description": "Change this module's letter, name, or dimmer setting. Flipping the dimmer setting affects every light already on the module: they switch between dimmable and plain on/off after the next reload.",
           "data": {
             "module": "Module letter",
-            "name": "Friendly name",
+            "name": "Name",
             "dimmable": "This is a dimmer module"
           },
           "data_description": {
-            "module": "The letter assigned to the DOBISS module (A, B, C, ...). Each letter can only be used once.",
-            "name": "Optional. Use a name like \"Kitchen lights\" or \"Ground floor\" instead of the default \"Module A\".",
-            "dimmable": "Turn this on if the physical module is a dimmer. Applies to every light on this module."
+            "module": "The letter of this module. Each letter can be added once.",
+            "name": "Optional. A name that tells you which module this is, for example \"Cabinet ground floor\".",
+            "dimmable": "Turn this on for a dimmer module. Applies to every light on it."
           }
         }
       },
       "error": {
         "invalid_module": "Use a single letter from A to Z.",
-        "module_already_exists": "You already have a module with that letter.",
-        "invalid_output": "Output number must be between 1 and 12.",
-        "duplicate_output": "Another light, shutter, or switch on this module is already using that output.",
-        "same_output": "Up and down need to be different outputs.",
-        "no_outputs_to_remove": "This module doesn't have any outputs to remove yet."
+        "module_already_exists": "You already added a module with that letter.",
+        "invalid_output": "Output numbers run from 1 to 12.",
+        "duplicate_output": "That output is already taken by another light, shutter, or switch on this module.",
+        "same_output": "Up and down have to be different outputs.",
+        "no_outputs_to_remove": "This module has no outputs to remove yet."
       },
       "abort": {
         "reconfigure_successful": "Module updated.",
-        "no_outputs_to_remove": "This module doesn't have any outputs to remove yet.",
-        "no_outputs_to_edit": "This module doesn't have any outputs to edit yet."
+        "no_outputs_to_remove": "This module has no outputs to remove yet.",
+        "no_outputs_to_edit": "This module has no outputs to change yet."
       }
     }
   },
@@ -367,8 +373,8 @@
   "selector": {
     "connection_type": {
       "options": {
-        "socketcand": "socketcand (TCP to a socketcand daemon)",
-        "usb": "USB CAN adapter (direct serial connection)"
+        "socketcand": "Over the network, through a socketcand server",
+        "usb": "USB CAN adapter on this machine"
       }
     },
     "output_type": {
@@ -382,34 +388,34 @@
   "services": {
     "refresh": {
       "name": "Refresh state",
-      "description": "Asks the DOBISS controller to re-broadcast the current state of every output. Use this when entity states in Home Assistant look out of sync with reality."
+      "description": "Asks the DOBISS system to send the current state of every output again. Use this when what Home Assistant shows doesn't match reality."
     },
     "sync_clock": {
       "name": "Sync clock",
-      "description": "Sends the current Home Assistant time to the Max200 controller now, instead of waiting for the periodic sync. Requires a Max200 serial port or TCP host to be configured on the integration. Over TCP the command is sent without confirmation, over serial a failure is reported."
+      "description": "Sends the current time to the Max200 right away, instead of waiting for the automatic sync. The Max200 uses its own clock to run its timer programs. Needs a Max200 serial port or network address in the connection settings."
     }
   },
   "exceptions": {
     "cannot_send": {
-      "message": "Couldn't send the command to DOBISS. Check that socketcand and the CAN interface are still up."
+      "message": "Couldn't send the command to your DOBISS system. Check that the CAN connection is still up."
     },
     "no_clock_link": {
-      "message": "No Max200 serial port or TCP host is configured on any DOBISS entry, there is nothing to sync the clock to."
+      "message": "No Max200 serial port or network address is configured, so there's nowhere to send the time. Add one through the connection settings."
     },
     "clock_sync_failed": {
-      "message": "Could not deliver the clock command to the Max200 over serial. Check the cable and the configured serial port."
+      "message": "Couldn't deliver the time to the Max200 over the serial cable. Check the cable and the configured port."
     },
     "cannot_open_bus": {
-      "message": "Can't open the CAN bus connection ({connection}): {error}"
+      "message": "Couldn't open the CAN connection ({connection}): {error}"
     },
     "bus_connection_lost": {
-      "message": "The CAN bus connection is down. The integration is reconnecting automatically."
+      "message": "The connection to the CAN bus dropped. Home Assistant is reconnecting on its own."
     }
   },
   "issues": {
     "cannot_connect": {
-      "title": "DOBISS CAN bus connection lost",
-      "description": "Home Assistant can no longer reach the DOBISS CAN bus at {connection}. Check that the socketcand daemon or USB adapter is available and that the network or USB link is healthy. Home Assistant has already opened a Reconnect dialog for this entry: open the notification, or go to the DOBISS SX Evolution integration page, to confirm or update the connection settings."
+      "title": "Connection to your DOBISS system lost",
+      "description": "Home Assistant can't reach your DOBISS CAN bus anymore ({connection}). Check that the adapter or socketcand server is up and that the cable or network is fine. A Reconnect dialog is already open for this connection: find it in your notifications, or on the DOBISS SX Evolution integration page."
     }
   }
 }
