@@ -45,13 +45,16 @@ and switch entities.
 - Light entities for on/off and dimmable outputs
 - Cover entities for shutter outputs (open, close, stop)
 - Switch entities for generic on/off relay outputs
-- Scene entities for DOBISS moods (sferen)
-- Diagnostic sensors for bus connection status and reconnect count
-- Reconnects automatically with exponential backoff. Raises a repair issue if the bus stays down
+- Scene entities for DOBISS moods
+- Diagnostic entities for bus connection status, reconnect count, and (when a
+  Max200 link is configured) controller link status and last clock sync time
+- Reconnects automatically with exponential backoff. Raises a repair issue and opens a
+  **Reconnect** dialog if the bus stays down
 - Requests a full state dump on startup and after each reconnect
 - `dobiss_sx_evolution.refresh` service to trigger a manual state resync
+- `dobiss_sx_evolution.sync_clock` service to trigger a manual Max200 clock sync
 - Works with both socketcand (TCP) and USB CAN adapters (slcan)
-- Optional Max200 link over TCP or serial for automatic module import and clock sync
+- Optional Max200 link over TCP or serial for automatic module/mood import and clock sync
 
 ## Entities
 
@@ -73,18 +76,19 @@ on/off relays that are not lights or shutters.
 
 ### Scenes
 
-One `scene` entity per configured DOBISS mood (sferen). Activating it sends
-the mood command on the CAN bus. Mood entities are attached to the hub
-device.
+One `scene` entity per configured DOBISS mood. Activating it sends the mood
+command on the CAN bus. Mood entities are attached to the hub device.
 
-### Diagnostic sensors
+### Diagnostic entities
 
-Created on the hub device (Max200 controller):
+Created on the hub device:
 
 | Entity | Type | Description |
 |---|---|---|
 | CAN bus connected | Binary sensor | On when the bus connection is active |
 | CAN bus reconnections | Sensor | How many times the integration has reconnected since the last HA restart |
+| Controller link | Binary sensor | On when the last clock sync to the Max200 succeeded. Only created when a Max200 serial port or TCP host is configured |
+| Last clock sync | Sensor (timestamp) | When the last clock sync to the Max200 was attempted. Only created when a Max200 serial port or TCP host is configured |
 
 ## Prerequisites
 
@@ -95,6 +99,8 @@ Created on the hub device (Max200 controller):
   - A USB CAN adapter (slcan-compatible, e.g. CANable) plugged into the Home
     Assistant host and appearing as `/dev/ttyACM*`, `/dev/ttyUSB*`, or the
     Windows/macOS equivalent
+- Optional: a serial or TCP link to the Max200 (DO5120) controller for
+  automatic module/mood import and clock sync
 
 See the [Socketcand setup guide](#socketcand-setup-guide) if you have not
 set it up yet.
@@ -174,25 +180,30 @@ on the first step.
 
 | Field | Default | Description |
 |---|---|---|
-| Host | *required* | Hostname or IP address of the `socketcand` daemon |
-| Port | `29536` | TCP port the daemon listens on |
-| Remote CAN interface | `can0` | CAN interface name as configured in `socketcand` |
-| Max200 (DO5120) serial port | *optional* | Serial port of the Max200 master module (SX-kabel). Optional, enables clock sync and module import |
-| Max200 (DO5120) TCP host | *optional* | Hostname or IP address of the Max200 master module. Optional, enables clock sync and module import |
+| socketcand host | *required* | Hostname or IP address of the `socketcand` daemon |
+| socketcand port | `29536` | TCP port the daemon listens on |
+| CAN interface | `can0` | CAN interface name as configured in `socketcand` |
+| Max200 serial port | *optional* | Serial port of the Max200 master module (SX-kabel). Optional, enables clock sync and module import |
+| Max200 TCP host | *optional* | Hostname or IP address of the Max200 master module. Optional, enables clock sync and module import |
 
 **USB CAN adapter**
 
 | Field | Default | Description |
 |---|---|---|
-| Device | *required* | Serial device path, picked from a dropdown of detected ports (e.g. `/dev/ttyACM0`, `/dev/serial/by-id/...`) |
-| Max200 (DO5120) serial port | *optional* | Serial port of the Max200 master module (SX-kabel). Optional, enables clock sync and module import |
-| Max200 (DO5120) TCP host | *optional* | Hostname or IP address of the Max200 master module. Optional, enables clock sync and module import |
+| Device path | *required* | Serial device path, picked from a dropdown of detected ports or typed manually (e.g. `/dev/ttyACM0`, `/dev/serial/by-id/...`) |
+| Max200 serial port | *optional* | Serial port of the Max200 master module (SX-kabel). Optional, enables clock sync and module import |
+| Max200 TCP host | *optional* | Hostname or IP address of the Max200 master module. Optional, enables clock sync and module import |
 
 The adapter is opened as an `slcan` bus at 115200 baud. The bus itself runs
 at 125 kbit/s (the Max200 line speed).
 
 The integration probes the connection before saving. If the probe fails, a
 `cannot_connect` error is shown and no entry is created.
+
+Filling in either the Max200 serial port or the Max200 TCP host unlocks two
+extra menu items on the DOBISS SX Evolution card: **Import modules from
+Max200** and **Import moods from Max200**. Fill in only one of the two
+fields, not both.
 
 ### Adding modules
 
@@ -203,21 +214,27 @@ services** and click **Add module**.
 | Field | Required | Description |
 |---|---|---|
 | Module letter | Yes | Single letter A-Z identifying the module on the bus |
-| Module name | No | Friendly name, defaults to `Module <letter>` |
+| Friendly name | No | Defaults to `Module <letter>` |
 | Dimmable | No | Enable for dimmer modules. Applies brightness support to every light on this module |
 
 ### Importing modules from the Max200
 
 When a Max200 serial port or TCP host is configured, the DOBISS SX
 Evolution card offers an **Import modules from Max200** menu entry. It
-downloads the module list and output names from the controller and
-creates module subentries for any modules that are not already
-configured. Imported outputs default to type light. Adjust the type
-afterwards with **Change output type**.
+downloads the module list and output names from the Max200, then shows a
+preview/confirm step listing the modules that will be imported. An
+optional **Dimmer modules** multi-select on that same step lets you tick
+which of the listed modules are dimmers; ticked modules get dimmable light
+entities with a brightness slider. Confirming creates module subentries
+for any modules that are not already configured. Modules that already
+exist are skipped.
+
+Every imported output starts out as a light. Change individual outputs to
+shutter or switch afterwards from the module's **Reconfigure** menu.
 
 Configuring either the serial port or the TCP host also enables clock
-sync: Home Assistant syncs the controller clock every 4 hours. If both
-are configured, the TCP connection is preferred.
+sync: Home Assistant syncs the Max200 clock every 4 hours. If both are
+configured, the TCP connection is preferred.
 
 ### Configuring outputs
 
@@ -230,24 +247,37 @@ From each module's **Reconfigure** menu you can manage outputs:
 - **Remove output**: select an existing output to remove (only shown when the module has outputs)
 - **Edit module**: change the module letter, friendly name, or dimmable flag
 
-Each output number can only be claimed once per module. For shutters, the
-up and down output numbers must be different and both unclaimed. When you
-change an output to a shutter, the selected output becomes the up output
-and you are asked for a down output. When you change a shutter to another
-type, only the up output carries over.
+Output numbers are entered with a 1-12 dropdown-validated number box that
+defaults to the lowest free output on the module. Each output number can
+only be claimed once per module. For shutters, the up and down output
+numbers must be different and both unclaimed. When you change an output to
+a shutter, the selected output becomes the up output and you are asked for
+a down output. When you change a shutter to another type, only the up
+output carries over.
+
+Adding, editing, or removing an output saves immediately, and the
+**Reconfigure** menu reappears afterwards so you can add the next output
+right away. Pick **Done** from the menu to close it once you are finished.
 
 ### Adding moods
 
-Add one **Mood** subentry per DOBISS mood (sferen). Open the DOBISS SX
-Evolution card in **Settings** > **Devices & services** and click **Add
-mood**.
+Add one **Mood** subentry per DOBISS mood (called *sferen* in MaxTool).
+Open the DOBISS SX Evolution card in **Settings** > **Devices & services**
+and click **Add mood**.
 
 | Field | Required | Description |
 |---|---|---|
 | Mood number | Yes | The mood number from MaxTool's Sferen tab (0-99). Each number can only be used once |
 | Friendly name | No | Optional descriptive name, e.g. "All lights off" or "Coming home" |
 
-The mood appears as a `scene` entity once added.
+Moods appear as scene entities in Home Assistant once added.
+
+When a Max200 serial port or TCP host is configured, the DOBISS SX
+Evolution card also offers an **Import moods from Max200** menu entry. It
+downloads mood names from the Max200 and creates mood subentries for any
+moods that are not already configured. Moods with no stored name, or with
+the placeholder name `-`, are skipped during import; add those manually
+with **Add mood** instead.
 
 ### Reconfiguring the connection
 
@@ -260,8 +290,17 @@ automatically on success.
 
 ### `dobiss_sx_evolution.refresh`
 
-Sends a state-dump request to every active DOBISS entry. Use this to
-resync entity states without restarting Home Assistant.
+Asks the DOBISS controller to re-broadcast the current state of every
+output. Use this when entity states in Home Assistant look out of sync
+with reality.
+
+This service takes no parameters.
+
+### `dobiss_sx_evolution.sync_clock`
+
+Sends the current Home Assistant time to the Max200 controller now,
+instead of waiting for the periodic sync. Requires a Max200 serial port
+or TCP host to be configured on the integration.
 
 This service takes no parameters.
 
@@ -300,8 +339,11 @@ If something is not working, try these steps before filing an issue:
    - *Cannot send*: a CAN frame write failed after the connection was
      established. The integration will try to reconnect automatically.
    - *Repair issue "cannot_connect"*: the CAN bus has been unreachable long
-     enough for backoff to hit its ceiling. Fix the network or daemon issue,
-     the repair clears automatically on reconnection.
+     enough for backoff to hit its ceiling. Home Assistant opens a
+     **Reconnect** dialog on the integration; confirm or update the
+     connection details there. The repair clears automatically once the
+     bus reconnects. Use **Reconfigure** instead if you just want to change
+     the connection settings without waiting for a connection loss.
 
 4. **File an issue** at
    [github.com/DaanVervacke/hass-dobiss-sx-evolution/issues](https://github.com/DaanVervacke/hass-dobiss-sx-evolution/issues)
