@@ -2685,8 +2685,15 @@ async def test_import_creates_subentries(
             context={"source": "user"},
         )
 
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
+        )
+
     assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "user"
+    assert result["step_id"] == "confirm"
     assert result["description_placeholders"]["count"] == "2"
     assert "Module A" in result["description_placeholders"]["modules"]
     assert "Module B" in result["description_placeholders"]["modules"]
@@ -2742,6 +2749,13 @@ async def test_import_with_dimmer_modules_sets_dimmable(
             context={"source": "user"},
         )
 
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
+        )
+
     result2 = await hass.config_entries.subentries.async_configure(
         result["flow_id"], user_input={"dimmer_modules": ["A"]}
     )
@@ -2779,6 +2793,13 @@ async def test_import_via_tcp_creates_subentries(
         result = await hass.config_entries.subentries.async_init(
             (entry.entry_id, SUBENTRY_TYPE_MODULE_IMPORT),
             context={"source": "user"},
+        )
+
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
         )
 
     assert result["type"] == FlowResultType.FORM
@@ -2820,6 +2841,13 @@ async def test_import_via_tcp_failure_aborts(
             context={"source": "user"},
         )
 
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
+        )
+
     assert result["type"] == FlowResultType.ABORT
     assert result["reason"] == "import_failed"
 
@@ -2842,6 +2870,13 @@ async def test_import_via_tcp_continues_on_name_failure(
         result = await hass.config_entries.subentries.async_init(
             (entry.entry_id, SUBENTRY_TYPE_MODULE_IMPORT),
             context={"source": "user"},
+        )
+
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
         )
 
     assert result["type"] == FlowResultType.FORM
@@ -2901,6 +2936,13 @@ async def test_import_prefers_tcp_over_serial(
             context={"source": "user"},
         )
 
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
+        )
+
     assert result["type"] == FlowResultType.FORM
 
     result2 = await hass.config_entries.subentries.async_configure(
@@ -2931,6 +2973,13 @@ async def test_import_continues_on_output_download_failure(
         result = await hass.config_entries.subentries.async_init(
             (entry.entry_id, SUBENTRY_TYPE_MODULE_IMPORT),
             context={"source": "user"},
+        )
+
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
         )
 
     assert result["type"] == FlowResultType.FORM
@@ -2981,6 +3030,13 @@ async def test_import_skips_existing_modules(
             context={"source": "user"},
         )
 
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
+        )
+
     assert result["type"] == FlowResultType.FORM
 
     result2 = await hass.config_entries.subentries.async_configure(
@@ -3027,6 +3083,13 @@ async def test_import_no_new_modules(
             context={"source": "user"},
         )
 
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
+        )
+
     assert result["type"] == FlowResultType.ABORT
     assert result["reason"] == "no_new_modules"
 
@@ -3048,6 +3111,13 @@ async def test_import_serial_failure(
         result = await hass.config_entries.subentries.async_init(
             (entry.entry_id, SUBENTRY_TYPE_MODULE_IMPORT),
             context={"source": "user"},
+        )
+
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
         )
 
     assert result["type"] == FlowResultType.ABORT
@@ -3219,6 +3289,13 @@ async def test_mood_import_creates_subentries(
             context={"source": "user"},
         )
 
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
+        )
+
     assert result["type"] == FlowResultType.ABORT
     assert result["reason"] == "import_successful"
     assert result["description_placeholders"]["count"] == "2"
@@ -3247,6 +3324,13 @@ async def test_mood_import_via_tcp_creates_subentries(
         result = await hass.config_entries.subentries.async_init(
             (entry.entry_id, SUBENTRY_TYPE_MOOD_IMPORT),
             context={"source": "user"},
+        )
+
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
         )
 
     assert result["type"] == FlowResultType.ABORT
@@ -3298,6 +3382,13 @@ async def test_mood_import_prefers_tcp_over_serial(
             context={"source": "user"},
         )
 
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
+        )
+
     assert result["type"] == FlowResultType.ABORT
     assert result["reason"] == "import_successful"
     mock_tcp.download_mood_names.assert_awaited_once()
@@ -3332,6 +3423,13 @@ async def test_mood_import_skips_existing_moods(
         result = await hass.config_entries.subentries.async_init(
             (entry.entry_id, SUBENTRY_TYPE_MOOD_IMPORT),
             context={"source": "user"},
+        )
+
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
         )
 
     assert result["type"] == FlowResultType.ABORT
@@ -3374,6 +3472,13 @@ async def test_mood_import_no_new_moods(
             context={"source": "user"},
         )
 
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
+        )
+
     assert result["type"] == FlowResultType.ABORT
     assert result["reason"] == "no_new_moods"
 
@@ -3395,6 +3500,13 @@ async def test_mood_import_skips_placeholder_names(
         result = await hass.config_entries.subentries.async_init(
             (entry.entry_id, SUBENTRY_TYPE_MOOD_IMPORT),
             context={"source": "user"},
+        )
+
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
         )
 
     assert result["type"] == FlowResultType.ABORT
@@ -3426,6 +3538,13 @@ async def test_mood_import_only_placeholders_no_new_moods(
             context={"source": "user"},
         )
 
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
+        )
+
     assert result["type"] == FlowResultType.ABORT
     assert result["reason"] == "no_new_moods"
 
@@ -3449,6 +3568,13 @@ async def test_mood_import_serial_failure(
             context={"source": "user"},
         )
 
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
+        )
+
     assert result["type"] == FlowResultType.ABORT
     assert result["reason"] == "import_failed"
 
@@ -3470,6 +3596,13 @@ async def test_mood_import_tcp_failure(
         result = await hass.config_entries.subentries.async_init(
             (entry.entry_id, SUBENTRY_TYPE_MOOD_IMPORT),
             context={"source": "user"},
+        )
+
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "user"
+
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], user_input={}
         )
 
     assert result["type"] == FlowResultType.ABORT

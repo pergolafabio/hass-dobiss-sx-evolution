@@ -1148,6 +1148,26 @@ class ModuleImportSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
+        """Show the intro form, then hand off to the download step.
+
+        The download happens in the confirm step so this first step returns
+        instantly; a blocking first step leaves the frontend stuck on its raw
+        "starting configuration wizard" screen.
+        """
+        entry = self._get_entry()
+        if not entry.data.get(CONF_MAX200_HOST) and not entry.data.get(
+            CONF_MASTER_DEVICE
+        ):
+            return self.async_abort(reason="no_max200_connection")
+
+        if user_input is None:
+            return self.async_show_form(step_id="user", data_schema=vol.Schema({}))
+
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
         """Download module config from Max200, then create the picked subentries."""
         if user_input is not None:
             return self._create_module_subentries(user_input)
@@ -1155,9 +1175,6 @@ class ModuleImportSubentryFlowHandler(ConfigSubentryFlow):
         entry = self._get_entry()
         max200_host = entry.data.get(CONF_MAX200_HOST)
         master_device = entry.data.get(CONF_MASTER_DEVICE)
-
-        if not max200_host and not master_device:
-            return self.async_abort(reason="no_max200_connection")
 
         existing_letters = {
             sub.data[CONF_MODULE]
@@ -1242,7 +1259,7 @@ class ModuleImportSubentryFlowHandler(ConfigSubentryFlow):
             }
         )
         return self.async_show_form(
-            step_id="user",
+            step_id="confirm",
             data_schema=schema,
             description_placeholders={
                 "modules": modules_desc,
@@ -1376,13 +1393,20 @@ class MoodImportSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Download mood names from Max200 and create mood subentries."""
+        """Download mood names from Max200 and create mood subentries.
+
+        The first call only shows the intro form; the download runs on submit
+        so the dialog opens instantly instead of blocking flow initialization.
+        """
         entry = self._get_entry()
         max200_host = entry.data.get(CONF_MAX200_HOST)
         master_device = entry.data.get(CONF_MASTER_DEVICE)
 
         if not max200_host and not master_device:
             return self.async_abort(reason="no_max200_connection")
+
+        if user_input is None:
+            return self.async_show_form(step_id="user", data_schema=vol.Schema({}))
 
         existing_moods = {
             sub.data[CONF_MOOD_NUMBER]

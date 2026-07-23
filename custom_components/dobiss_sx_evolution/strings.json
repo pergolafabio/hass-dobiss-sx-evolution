@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect to your DOBISS system",
+        "title": "Connect to your SX Evolution",
         "description": "Home Assistant talks to your DOBISS installation over its CAN bus, the wire pair that links all your modules. Pick how this machine reaches that bus. If the CAN adapter is plugged into the machine running Home Assistant, pick USB. If the adapter sits on another computer (for example a Raspberry Pi near your electrical cabinet) and is shared over the network with socketcand, pick that.",
         "data": {
           "connection_type": "Connection"
@@ -30,7 +30,7 @@
         }
       },
       "reauth_socketcand": {
-        "title": "Reconnect to your DOBISS system",
+        "title": "Reconnect to your SX Evolution",
         "description": "Home Assistant lost the connection to your DOBISS bus. Check the socketcand details below and submit to reconnect. The two Max200 fields are separate from the bus connection: they are optional and only used for importing names and clock sync.",
         "data": {
           "host": "socketcand host",
@@ -48,7 +48,7 @@
         }
       },
       "reauth_usb": {
-        "title": "Reconnect to your DOBISS system",
+        "title": "Reconnect to your SX Evolution",
         "description": "Home Assistant lost the connection to your DOBISS bus. Check that the USB CAN adapter is still plugged in, confirm the device below, and submit to reconnect. The two Max200 fields are separate from the bus connection: they are optional and only used for importing names and clock sync.",
         "data": {
           "device": "Device path",
@@ -124,7 +124,7 @@
     },
     "abort": {
       "already_configured": "This DOBISS connection is already set up in Home Assistant.",
-      "reauth_successful": "Reconnected to your DOBISS system.",
+      "reauth_successful": "Reconnected to your SX Evolution.",
       "reconfigure_successful": "[%key:common::config_flow::abort::reconfigure_successful%]",
       "no_outputs_to_remove": "This module has no outputs to remove yet."
     }
@@ -137,6 +137,10 @@
       },
       "step": {
         "user": {
+          "title": "Import modules from Max200",
+          "description": "Home Assistant reads the module list and output names straight from your Max200, so you don't have to type them in. Press Submit to start. Reading takes a few seconds, over the serial cable a little longer."
+        },
+        "confirm": {
           "title": "Import modules from Max200",
           "description": "Found these modules on your Max200:\n\n{modules}\n\nEverything is imported as a light, with the names you gave the outputs in MaxTool. If some of these are dimmer modules, tick them below so their lights get a brightness slider. Outputs that are really shutters or switches can be changed afterwards through the module's Reconfigure menu.",
           "data": {
@@ -162,7 +166,7 @@
       "step": {
         "user": {
           "title": "Import moods from Max200",
-          "description": "Reads the mood names stored on your Max200 and adds each named mood as a scene. Moods you already added are left alone."
+          "description": "Home Assistant reads the mood names stored on your Max200 and adds each named mood as a scene. Moods you already added are left alone. Press Submit to start. Reading takes a few seconds, over the serial cable a little longer."
         }
       },
       "abort": {
@@ -181,7 +185,7 @@
       "step": {
         "user": {
           "title": "Add a mood",
-          "description": "Moods are the scenes programmed into your DOBISS system, like everything off when you leave the house. In MaxTool they live in the Sferen tab, numbered 0 to 99. Enter one of those numbers here and it becomes a scene in Home Assistant.",
+          "description": "Moods are the scenes programmed into your SX Evolution, like everything off when you leave the house. In MaxTool they live in the Sferen tab, numbered 0 to 99. Enter one of those numbers here and it becomes a scene in Home Assistant.",
           "data": {
             "mood_number": "Mood number",
             "name": "Name"
@@ -397,7 +401,7 @@
   },
   "exceptions": {
     "cannot_send": {
-      "message": "Couldn't send the command to your DOBISS system. Check that the CAN connection is still up."
+      "message": "Couldn't send the command to your SX Evolution. Check that the CAN connection is still up."
     },
     "no_clock_link": {
       "message": "No Max200 serial port or network address is configured, so there's nowhere to send the time. Add one through the connection settings."
@@ -414,7 +418,7 @@
   },
   "issues": {
     "cannot_connect": {
-      "title": "Connection to your DOBISS system lost",
+      "title": "Connection to your SX Evolution lost",
       "description": "Home Assistant can't reach your DOBISS CAN bus anymore ({connection}). Check that the adapter or socketcand server is up and that the cable or network is fine. A Reconnect dialog is already open for this connection: find it in your notifications, or on the DOBISS SX Evolution integration page."
     }
   }
