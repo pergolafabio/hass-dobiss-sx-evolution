@@ -190,7 +190,7 @@ on the first step.
 
 | Field | Default | Description |
 |---|---|---|
-| Device | *required* | Serial device path, picked from a dropdown of detected ports or typed manually (e.g. `/dev/ttyACM0`, `/dev/serial/by-id/...`) |
+| Device path | *required* | Serial device path, picked from a dropdown of detected ports or typed manually (e.g. `/dev/ttyACM0`, `/dev/serial/by-id/...`) |
 | Max200 serial port | *optional* | Serial port of the Max200 master module (SX-kabel). Optional, enables clock sync and module import |
 | Max200 TCP host | *optional* | Hostname or IP address of the Max200 master module. Optional, enables clock sync and module import |
 
