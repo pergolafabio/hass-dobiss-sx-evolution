@@ -112,6 +112,7 @@ async def test_user_flow_success(
     assert result3["data"]["connection_type"] == CONNECTION_TYPE_SOCKETCAND
     assert result3["data"]["host"] == MOCK_CONFIG["host"]
     assert result3["data"]["port"] == MOCK_CONFIG["port"]
+    assert isinstance(result3["data"]["port"], int)
     assert result3["data"]["interface"] == MOCK_CONFIG["interface"]
     assert mock_probe.called
 
@@ -695,19 +696,23 @@ async def test_subentry_add_module_success(
 async def test_subentry_add_module_invalid_letter(
     hass: HomeAssistant, mock_controller
 ) -> None:
-    """A non-letter module identifier is rejected."""
+    """A non-letter module identifier is rejected by the dropdown schema.
+
+    The module letter field is a SelectSelector limited to A-Z, so an
+    out-of-range value is rejected before _validate_module ever runs. The
+    pure-function tests above cover _validate_module directly.
+    """
     entry = await _setup_loaded_entry(hass, mock_controller)
 
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, SUBENTRY_TYPE_MODULE),
         context={"source": "user"},
     )
-    result2 = await hass.config_entries.subentries.async_configure(
-        result["flow_id"],
-        user_input={"module": "1"},
-    )
-    assert result2["type"] == FlowResultType.FORM
-    assert result2["errors"]["module"] == "invalid_module"
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result["flow_id"],
+            user_input={"module": "1"},
+        )
 
 
 async def test_subentry_add_module_duplicate(
@@ -841,19 +846,26 @@ async def test_subentry_add_light_success(hass: HomeAssistant, mock_controller) 
         result2["flow_id"],
         user_input={"output": 1, "name": "Ceiling"},
     )
-    assert result3["type"] == FlowResultType.ABORT
-    assert result3["reason"] == "reconfigure_successful"
+    assert result3["type"] == FlowResultType.MENU
+    assert result3["step_id"] == "reconfigure"
 
     sub = entry.subentries[sub_id]
     assert "1" in sub.data["outputs"]
     assert sub.data["outputs"]["1"]["type"] == "light"
     assert sub.data["outputs"]["1"]["name"] == "Ceiling"
 
+    result4 = await hass.config_entries.subentries.async_configure(
+        result3["flow_id"],
+        user_input={"next_step_id": "done"},
+    )
+    assert result4["type"] == FlowResultType.ABORT
+    assert result4["reason"] == "reconfigure_successful"
 
-async def test_subentry_add_light_invalid_output(
+
+async def test_subentry_add_two_lights_in_one_flow(
     hass: HomeAssistant, mock_controller
 ) -> None:
-    """Output number < 1 is rejected."""
+    """Adding two lights in a row loops back to the menu each time."""
     entry = await _setup_loaded_entry(
         hass,
         mock_controller,
@@ -878,16 +890,138 @@ async def test_subentry_add_light_invalid_output(
     )
     result3 = await hass.config_entries.subentries.async_configure(
         result2["flow_id"],
-        user_input={"output": 0, "name": "Bad"},
+        user_input={"output": 1, "name": "One"},
     )
-    assert result3["type"] == FlowResultType.FORM
-    assert result3["errors"]["output"] == "invalid_output"
+    assert result3["type"] == FlowResultType.MENU
+    assert result3["step_id"] == "reconfigure"
+
+    result4 = await hass.config_entries.subentries.async_configure(
+        result3["flow_id"],
+        user_input={"next_step_id": "add_light"},
+    )
+    assert result4["type"] == FlowResultType.FORM
+    assert result4["step_id"] == "add_light"
+
+    result5 = await hass.config_entries.subentries.async_configure(
+        result4["flow_id"],
+        user_input={"output": 2, "name": "Two"},
+    )
+    assert result5["type"] == FlowResultType.MENU
+
+    sub = entry.subentries[sub_id]
+    assert set(sub.data["outputs"]) == {"1", "2"}
+
+    result6 = await hass.config_entries.subentries.async_configure(
+        result5["flow_id"],
+        user_input={"next_step_id": "done"},
+    )
+    assert result6["type"] == FlowResultType.ABORT
+    assert result6["reason"] == "reconfigure_successful"
+
+
+async def test_subentry_reconfigure_menu_has_done_last(
+    hass: HomeAssistant, mock_controller
+) -> None:
+    """The reconfigure menu always ends with a Done option."""
+    entry = await _setup_loaded_entry(hass, mock_controller)
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_MODULE),
+        context={"source": "user"},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={"module": "A"},
+    )
+    sub_id = next(iter(entry.subentries))
+
+    result2 = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_MODULE),
+        context={"source": "reconfigure", "subentry_id": sub_id},
+    )
+    assert result2["type"] == FlowResultType.MENU
+    assert result2["menu_options"][-1] == "done"
+
+
+async def test_subentry_add_light_smart_default_output(
+    hass: HomeAssistant, mock_controller
+) -> None:
+    """The add_light form defaults to the lowest unclaimed output."""
+    entry = await _setup_loaded_entry(
+        hass,
+        mock_controller,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_MODULE,
+                "title": "Module A",
+                "unique_id": "module:A",
+                "data": {
+                    "module": "A",
+                    "dimmable": False,
+                    "outputs": {
+                        "1": {"type": "light", "name": "L1"},
+                        "2": {"type": "light", "name": "L2"},
+                    },
+                },
+            }
+        ],
+    )
+    sub_id = next(iter(entry.subentries))
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_MODULE),
+        context={"source": "reconfigure", "subentry_id": sub_id},
+    )
+    result2 = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={"next_step_id": "add_light"},
+    )
+    assert result2["type"] == FlowResultType.FORM
+    defaults = {str(key): key.default() for key in result2["data_schema"].schema}
+    assert defaults["output"] == 3
+
+
+async def test_subentry_add_light_invalid_output(
+    hass: HomeAssistant, mock_controller
+) -> None:
+    """Output number < 1 is rejected by the NumberSelector schema.
+
+    output is now a NumberSelector bounded to 1-12, so an out-of-range
+    value never reaches the manual server-side check; it is rejected at
+    the schema level, the same as the port field.
+    """
+    entry = await _setup_loaded_entry(
+        hass,
+        mock_controller,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_MODULE,
+                "title": "Module A",
+                "unique_id": "module:A",
+                "data": {"module": "A", "dimmable": False, "outputs": {}},
+            }
+        ],
+    )
+    sub_id = next(iter(entry.subentries))
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_MODULE),
+        context={"source": "reconfigure", "subentry_id": sub_id},
+    )
+    result2 = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={"next_step_id": "add_light"},
+    )
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result2["flow_id"],
+            user_input={"output": 0, "name": "Bad"},
+        )
 
 
 async def test_subentry_add_light_output_too_high(
     hass: HomeAssistant, mock_controller
 ) -> None:
-    """Output number above 12 is rejected."""
+    """Output number above 12 is rejected by the NumberSelector schema."""
     entry = await _setup_loaded_entry(
         hass,
         mock_controller,
@@ -910,12 +1044,11 @@ async def test_subentry_add_light_output_too_high(
         result["flow_id"],
         user_input={"next_step_id": "add_light"},
     )
-    result3 = await hass.config_entries.subentries.async_configure(
-        result2["flow_id"],
-        user_input={"output": 13, "name": "Bad"},
-    )
-    assert result3["type"] == FlowResultType.FORM
-    assert result3["errors"]["output"] == "invalid_output"
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result2["flow_id"],
+            user_input={"output": 13, "name": "Bad"},
+        )
 
 
 async def test_subentry_add_light_duplicate_output(
@@ -994,13 +1127,56 @@ async def test_subentry_add_shutter_success(
         result2["flow_id"],
         user_input={"up_output": 9, "down_output": 10, "name": "Blind"},
     )
-    assert result3["type"] == FlowResultType.ABORT
-    assert result3["reason"] == "reconfigure_successful"
+    assert result3["type"] == FlowResultType.MENU
+    assert result3["step_id"] == "reconfigure"
 
     sub = entry.subentries[sub_id]
     assert "9" in sub.data["outputs"]
     assert sub.data["outputs"]["9"]["type"] == "shutter"
     assert sub.data["outputs"]["9"]["down_output"] == 10
+
+    result4 = await hass.config_entries.subentries.async_configure(
+        result3["flow_id"],
+        user_input={"next_step_id": "done"},
+    )
+    assert result4["type"] == FlowResultType.ABORT
+    assert result4["reason"] == "reconfigure_successful"
+
+
+async def test_subentry_add_shutter_smart_default_outputs(
+    hass: HomeAssistant, mock_controller
+) -> None:
+    """The add_shutter form defaults up/down to the two lowest free outputs."""
+    entry = await _setup_loaded_entry(
+        hass,
+        mock_controller,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_MODULE,
+                "title": "Module A",
+                "unique_id": "module:A",
+                "data": {
+                    "module": "A",
+                    "dimmable": False,
+                    "outputs": {"1": {"type": "light", "name": "L1"}},
+                },
+            }
+        ],
+    )
+    sub_id = next(iter(entry.subentries))
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_MODULE),
+        context={"source": "reconfigure", "subentry_id": sub_id},
+    )
+    result2 = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={"next_step_id": "add_shutter"},
+    )
+    assert result2["type"] == FlowResultType.FORM
+    defaults = {str(key): key.default() for key in result2["data_schema"].schema}
+    assert defaults["up_output"] == 2
+    assert defaults["down_output"] == 3
 
 
 async def test_subentry_add_shutter_same_output(
@@ -1040,7 +1216,7 @@ async def test_subentry_add_shutter_same_output(
 async def test_subentry_add_shutter_down_output_zero_rejected(
     hass: HomeAssistant, mock_controller
 ) -> None:
-    """down_output below 1 is rejected."""
+    """down_output below 1 is rejected by the NumberSelector schema."""
     entry = await _setup_loaded_entry(
         hass,
         mock_controller,
@@ -1063,18 +1239,17 @@ async def test_subentry_add_shutter_down_output_zero_rejected(
         result["flow_id"],
         user_input={"next_step_id": "add_shutter"},
     )
-    result3 = await hass.config_entries.subentries.async_configure(
-        result2["flow_id"],
-        user_input={"up_output": 1, "down_output": 0, "name": "Bad"},
-    )
-    assert result3["type"] == FlowResultType.FORM
-    assert result3["errors"]["down_output"] == "invalid_output"
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result2["flow_id"],
+            user_input={"up_output": 1, "down_output": 0, "name": "Bad"},
+        )
 
 
 async def test_subentry_add_shutter_up_output_zero_rejected(
     hass: HomeAssistant, mock_controller
 ) -> None:
-    """up_output below 1 is rejected."""
+    """up_output below 1 is rejected by the NumberSelector schema."""
     entry = await _setup_loaded_entry(
         hass,
         mock_controller,
@@ -1097,18 +1272,17 @@ async def test_subentry_add_shutter_up_output_zero_rejected(
         result["flow_id"],
         user_input={"next_step_id": "add_shutter"},
     )
-    result3 = await hass.config_entries.subentries.async_configure(
-        result2["flow_id"],
-        user_input={"up_output": 0, "down_output": 2, "name": "Bad"},
-    )
-    assert result3["type"] == FlowResultType.FORM
-    assert result3["errors"]["up_output"] == "invalid_output"
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result2["flow_id"],
+            user_input={"up_output": 0, "down_output": 2, "name": "Bad"},
+        )
 
 
 async def test_subentry_add_shutter_down_output_too_high(
     hass: HomeAssistant, mock_controller
 ) -> None:
-    """down_output above 12 is rejected."""
+    """down_output above 12 is rejected by the NumberSelector schema."""
     entry = await _setup_loaded_entry(
         hass,
         mock_controller,
@@ -1131,12 +1305,11 @@ async def test_subentry_add_shutter_down_output_too_high(
         result["flow_id"],
         user_input={"next_step_id": "add_shutter"},
     )
-    result3 = await hass.config_entries.subentries.async_configure(
-        result2["flow_id"],
-        user_input={"up_output": 1, "down_output": 13, "name": "Bad"},
-    )
-    assert result3["type"] == FlowResultType.FORM
-    assert result3["errors"]["down_output"] == "invalid_output"
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result2["flow_id"],
+            user_input={"up_output": 1, "down_output": 13, "name": "Bad"},
+        )
 
 
 async def test_subentry_add_shutter_up_output_occupied(
@@ -1253,19 +1426,26 @@ async def test_subentry_add_switch_success(
         result2["flow_id"],
         user_input={"output": 1, "name": "Door Buzzer"},
     )
-    assert result3["type"] == FlowResultType.ABORT
-    assert result3["reason"] == "reconfigure_successful"
+    assert result3["type"] == FlowResultType.MENU
+    assert result3["step_id"] == "reconfigure"
 
     sub = entry.subentries[sub_id]
     assert "1" in sub.data["outputs"]
     assert sub.data["outputs"]["1"]["type"] == "switch"
     assert sub.data["outputs"]["1"]["name"] == "Door Buzzer"
 
+    result4 = await hass.config_entries.subentries.async_configure(
+        result3["flow_id"],
+        user_input={"next_step_id": "done"},
+    )
+    assert result4["type"] == FlowResultType.ABORT
+    assert result4["reason"] == "reconfigure_successful"
+
 
 async def test_subentry_add_switch_invalid_output(
     hass: HomeAssistant, mock_controller
 ) -> None:
-    """Output number outside 1-12 is rejected."""
+    """Output number outside 1-12 is rejected by the NumberSelector schema."""
     entry = await _setup_loaded_entry(
         hass,
         mock_controller,
@@ -1288,19 +1468,17 @@ async def test_subentry_add_switch_invalid_output(
         result["flow_id"],
         user_input={"next_step_id": "add_switch"},
     )
-    result3 = await hass.config_entries.subentries.async_configure(
-        result2["flow_id"],
-        user_input={"output": 0, "name": "Bad"},
-    )
-    assert result3["type"] == FlowResultType.FORM
-    assert result3["errors"]["output"] == "invalid_output"
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result2["flow_id"],
+            user_input={"output": 0, "name": "Bad"},
+        )
 
-    result4 = await hass.config_entries.subentries.async_configure(
-        result2["flow_id"],
-        user_input={"output": 13, "name": "Bad"},
-    )
-    assert result4["type"] == FlowResultType.FORM
-    assert result4["errors"]["output"] == "invalid_output"
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result2["flow_id"],
+            user_input={"output": 13, "name": "Bad"},
+        )
 
 
 async def test_subentry_add_switch_duplicate_output(
@@ -1383,11 +1561,18 @@ async def test_subentry_remove_output_success(
         result2["flow_id"],
         user_input={"output": "1"},
     )
-    assert result3["type"] == FlowResultType.ABORT
-    assert result3["reason"] == "reconfigure_successful"
+    assert result3["type"] == FlowResultType.MENU
+    assert result3["step_id"] == "reconfigure"
 
     sub = entry.subentries[sub_id]
     assert "1" not in sub.data["outputs"]
+
+    result4 = await hass.config_entries.subentries.async_configure(
+        result3["flow_id"],
+        user_input={"next_step_id": "done"},
+    )
+    assert result4["type"] == FlowResultType.ABORT
+    assert result4["reason"] == "reconfigure_successful"
 
 
 async def test_subentry_remove_output_no_outputs_aborts(
@@ -1512,13 +1697,20 @@ async def test_subentry_edit_output_light_to_switch(
         result3["flow_id"],
         user_input={"type": "switch"},
     )
-    assert result4["type"] == FlowResultType.ABORT
-    assert result4["reason"] == "reconfigure_successful"
+    assert result4["type"] == FlowResultType.MENU
+    assert result4["step_id"] == "reconfigure"
 
     sub = entry.subentries[sub_id]
     assert sub.data["outputs"]["3"]["type"] == "switch"
     assert sub.data["outputs"]["3"]["name"] == "Hall"
     assert "down_output" not in sub.data["outputs"]["3"]
+
+    result5 = await hass.config_entries.subentries.async_configure(
+        result4["flow_id"],
+        user_input={"next_step_id": "done"},
+    )
+    assert result5["type"] == FlowResultType.ABORT
+    assert result5["reason"] == "reconfigure_successful"
 
 
 async def test_subentry_edit_output_light_to_shutter(
@@ -1566,13 +1758,20 @@ async def test_subentry_edit_output_light_to_shutter(
         result4["flow_id"],
         user_input={"down_output": 2},
     )
-    assert result5["type"] == FlowResultType.ABORT
-    assert result5["reason"] == "reconfigure_successful"
+    assert result5["type"] == FlowResultType.MENU
+    assert result5["step_id"] == "reconfigure"
 
     sub = entry.subentries[sub_id]
     assert sub.data["outputs"]["1"]["type"] == "shutter"
     assert sub.data["outputs"]["1"]["down_output"] == 2
     assert sub.data["outputs"]["1"]["name"] == "Blind"
+
+    result6 = await hass.config_entries.subentries.async_configure(
+        result5["flow_id"],
+        user_input={"next_step_id": "done"},
+    )
+    assert result6["type"] == FlowResultType.ABORT
+    assert result6["reason"] == "reconfigure_successful"
 
 
 async def test_subentry_edit_output_shutter_to_light(
@@ -1619,12 +1818,19 @@ async def test_subentry_edit_output_shutter_to_light(
         result3["flow_id"],
         user_input={"type": "light"},
     )
-    assert result4["type"] == FlowResultType.ABORT
-    assert result4["reason"] == "reconfigure_successful"
+    assert result4["type"] == FlowResultType.MENU
+    assert result4["step_id"] == "reconfigure"
 
     sub = entry.subentries[sub_id]
     assert sub.data["outputs"]["5"]["type"] == "light"
     assert "down_output" not in sub.data["outputs"]["5"]
+
+    result5 = await hass.config_entries.subentries.async_configure(
+        result4["flow_id"],
+        user_input={"next_step_id": "done"},
+    )
+    assert result5["type"] == FlowResultType.ABORT
+    assert result5["reason"] == "reconfigure_successful"
 
 
 async def test_subentry_edit_output_shutter_invalid_down_output(
@@ -1681,25 +1887,24 @@ async def test_subentry_edit_output_shutter_invalid_down_output(
     assert result5["type"] == FlowResultType.FORM
     assert result5["errors"]["base"] == "same_output"
 
-    # out of range (below 1)
-    result6 = await hass.config_entries.subentries.async_configure(
-        result5["flow_id"],
-        user_input={"down_output": 0},
-    )
-    assert result6["type"] == FlowResultType.FORM
-    assert result6["errors"]["down_output"] == "invalid_output"
+    # out of range (below 1) -- rejected by the NumberSelector schema, flow
+    # stays on the same step
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result5["flow_id"],
+            user_input={"down_output": 0},
+        )
 
-    # out of range (above OUTPUTS_PER_MODULE)
-    result_high = await hass.config_entries.subentries.async_configure(
-        result6["flow_id"],
-        user_input={"down_output": 13},
-    )
-    assert result_high["type"] == FlowResultType.FORM
-    assert result_high["errors"]["down_output"] == "invalid_output"
+    # out of range (above OUTPUTS_PER_MODULE) -- also schema-rejected
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result5["flow_id"],
+            user_input={"down_output": 13},
+        )
 
     # occupied by another output -- rejected, existing entry untouched
     result7 = await hass.config_entries.subentries.async_configure(
-        result_high["flow_id"],
+        result5["flow_id"],
         user_input={"down_output": 3},
     )
     assert result7["type"] == FlowResultType.FORM
@@ -1713,13 +1918,20 @@ async def test_subentry_edit_output_shutter_invalid_down_output(
         result7["flow_id"],
         user_input={"down_output": 5},
     )
-    assert result8["type"] == FlowResultType.ABORT
-    assert result8["reason"] == "reconfigure_successful"
+    assert result8["type"] == FlowResultType.MENU
+    assert result8["step_id"] == "reconfigure"
 
     sub = entry.subentries[sub_id]
     assert sub.data["outputs"]["1"]["type"] == "shutter"
     assert sub.data["outputs"]["1"]["down_output"] == 5
     assert sub.data["outputs"]["3"] == {"type": "light", "name": "L3"}
+
+    result9 = await hass.config_entries.subentries.async_configure(
+        result8["flow_id"],
+        user_input={"next_step_id": "done"},
+    )
+    assert result9["type"] == FlowResultType.ABORT
+    assert result9["reason"] == "reconfigure_successful"
 
 
 async def test_subentry_edit_output_shutter_down_collides_with_shutter_down(
@@ -1834,11 +2046,18 @@ async def test_subentry_edit_output_shutter_reselect_own_down_output(
         result4["flow_id"],
         user_input={"down_output": 2},
     )
-    assert result5["type"] == FlowResultType.ABORT
-    assert result5["reason"] == "reconfigure_successful"
+    assert result5["type"] == FlowResultType.MENU
+    assert result5["step_id"] == "reconfigure"
 
     sub = entry.subentries[sub_id]
     assert sub.data["outputs"]["1"]["down_output"] == 2
+
+    result6 = await hass.config_entries.subentries.async_configure(
+        result5["flow_id"],
+        user_input={"next_step_id": "done"},
+    )
+    assert result6["type"] == FlowResultType.ABORT
+    assert result6["reason"] == "reconfigure_successful"
 
 
 async def test_subentry_edit_output_shutter_change_down_output(
@@ -1895,11 +2114,18 @@ async def test_subentry_edit_output_shutter_change_down_output(
         result4["flow_id"],
         user_input={"down_output": 4},
     )
-    assert result5["type"] == FlowResultType.ABORT
-    assert result5["reason"] == "reconfigure_successful"
+    assert result5["type"] == FlowResultType.MENU
+    assert result5["step_id"] == "reconfigure"
 
     sub = entry.subentries[sub_id]
     assert sub.data["outputs"]["1"]["down_output"] == 4
+
+    result6 = await hass.config_entries.subentries.async_configure(
+        result5["flow_id"],
+        user_input={"next_step_id": "done"},
+    )
+    assert result6["type"] == FlowResultType.ABORT
+    assert result6["reason"] == "reconfigure_successful"
 
 
 async def test_subentry_edit_output_no_outputs_aborts(
@@ -2011,7 +2237,10 @@ async def test_subentry_edit_module_rename(
 async def test_subentry_edit_module_invalid_letter(
     hass: HomeAssistant, mock_controller
 ) -> None:
-    """A non-alpha module letter is rejected."""
+    """A non-alpha module letter is rejected by the dropdown schema.
+
+    Same schema-bypass rationale as test_subentry_add_module_invalid_letter.
+    """
     entry = await _setup_loaded_entry(
         hass,
         mock_controller,
@@ -2034,12 +2263,11 @@ async def test_subentry_edit_module_invalid_letter(
         result["flow_id"],
         user_input={"next_step_id": "edit_module"},
     )
-    result3 = await hass.config_entries.subentries.async_configure(
-        result2["flow_id"],
-        user_input={"module": "1", "name": "", "dimmable": False},
-    )
-    assert result3["type"] == FlowResultType.FORM
-    assert result3["errors"]["module"] == "invalid_module"
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result2["flow_id"],
+            user_input={"module": "1", "name": "", "dimmable": False},
+        )
 
 
 async def test_subentry_edit_module_duplicate_letter(
@@ -2117,6 +2345,29 @@ async def test_usb_manual_flow_success(
     assert result3["data"][CONF_DEVICE] == MOCK_USB_DEVICE
 
 
+async def test_usb_manual_flow_custom_device_path(
+    hass: HomeAssistant, mock_probe, mock_usb_ports
+) -> None:
+    """A hand-typed device path not in the detected list is accepted."""
+    custom_path = "/dev/serial/by-id/usb-custom-typed-path"
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result2 = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        user_input={"connection_type": CONNECTION_TYPE_USB},
+    )
+    result3 = await hass.config_entries.flow.async_configure(
+        result2["flow_id"],
+        user_input={CONF_DEVICE: custom_path},
+    )
+    await hass.async_block_till_done()
+
+    assert result3["type"] == FlowResultType.CREATE_ENTRY
+    assert result3["data"][CONF_DEVICE] == custom_path
+
+
 async def test_usb_manual_flow_cannot_connect(
     hass: HomeAssistant, mock_usb_ports
 ) -> None:
@@ -2140,39 +2391,6 @@ async def test_usb_manual_flow_cannot_connect(
     assert result3["type"] == FlowResultType.FORM
     assert result3["step_id"] == "usb_manual"
     assert result3["errors"] == {"base": "cannot_connect"}
-
-
-async def test_usb_discovery_flow(
-    hass: HomeAssistant, mock_probe, mock_usb_ports
-) -> None:
-    """USB discovery sets the discovered device and routes to usb_manual."""
-    from homeassistant.helpers.service_info.usb import UsbServiceInfo  # noqa: PLC0415
-
-    discovery_info = UsbServiceInfo(
-        device=MOCK_USB_DEVICE,
-        vid="1234",
-        pid="5678",
-        serial_number="ABC123",
-        manufacturer="MockCorp",
-        description="Mock CAN Adapter",
-    )
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USB},
-        data=discovery_info,
-    )
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "usb_manual"
-
-    result2 = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={CONF_DEVICE: MOCK_USB_DEVICE},
-    )
-    await hass.async_block_till_done()
-
-    assert result2["type"] == FlowResultType.CREATE_ENTRY
-    assert result2["data"]["connection_type"] == CONNECTION_TYPE_USB
 
 
 async def test_reauth_usb_flow_success(
@@ -2467,9 +2685,19 @@ async def test_import_creates_subentries(
             context={"source": "user"},
         )
 
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "import_successful"
+    assert result["type"] == FlowResultType.FORM
+    assert result["step_id"] == "user"
     assert result["description_placeholders"]["count"] == "2"
+    assert "Module A" in result["description_placeholders"]["modules"]
+    assert "Module B" in result["description_placeholders"]["modules"]
+
+    result2 = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input={}
+    )
+
+    assert result2["type"] == FlowResultType.ABORT
+    assert result2["reason"] == "import_successful"
+    assert result2["description_placeholders"]["count"] == "2"
 
     module_subentries = {
         sub.data[CONF_MODULE]: sub
@@ -2489,6 +2717,45 @@ async def test_import_creates_subentries(
     b_outputs = module_subentries["B"].data["outputs"]
     assert "1" in b_outputs
     assert b_outputs["1"]["name"] == "Bedroom"
+
+    assert module_subentries["A"].data["dimmable"] is False
+    assert module_subentries["B"].data["dimmable"] is False
+
+
+async def test_import_with_dimmer_modules_sets_dimmable(
+    hass: HomeAssistant, mock_controller, mock_coordinator_serial
+) -> None:
+    """Modules ticked in the dimmer_modules selector are marked dimmable."""
+    entry = await _setup_entry_with_master(hass, mock_controller)
+
+    modules = [("A", 0), ("B", 1)]
+
+    with patch(
+        "custom_components.dobiss_sx_evolution.config_flow.Max200SerialClient"
+    ) as mock_client_cls:
+        mock_client = mock_client_cls.return_value
+        mock_client.download_config = MagicMock(return_value=modules)
+        mock_client.download_module_output_names = MagicMock(return_value={0: "Light"})
+
+        result = await hass.config_entries.subentries.async_init(
+            (entry.entry_id, SUBENTRY_TYPE_MODULE_IMPORT),
+            context={"source": "user"},
+        )
+
+    result2 = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input={"dimmer_modules": ["A"]}
+    )
+
+    assert result2["type"] == FlowResultType.ABORT
+    assert result2["reason"] == "import_successful"
+
+    module_subentries = {
+        sub.data[CONF_MODULE]: sub
+        for sub in entry.subentries.values()
+        if sub.subentry_type == SUBENTRY_TYPE_MODULE
+    }
+    assert module_subentries["A"].data["dimmable"] is True
+    assert module_subentries["B"].data["dimmable"] is False
 
 
 async def test_import_via_tcp_creates_subentries(
@@ -2514,9 +2781,15 @@ async def test_import_via_tcp_creates_subentries(
             context={"source": "user"},
         )
 
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "import_successful"
-    assert result["description_placeholders"]["count"] == "1"
+    assert result["type"] == FlowResultType.FORM
+
+    result2 = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input={}
+    )
+
+    assert result2["type"] == FlowResultType.ABORT
+    assert result2["reason"] == "import_successful"
+    assert result2["description_placeholders"]["count"] == "1"
 
     module_subentries = {
         sub.data[CONF_MODULE]: sub
@@ -2571,8 +2844,14 @@ async def test_import_via_tcp_continues_on_name_failure(
             context={"source": "user"},
         )
 
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "import_successful"
+    assert result["type"] == FlowResultType.FORM
+
+    result2 = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input={}
+    )
+
+    assert result2["type"] == FlowResultType.ABORT
+    assert result2["reason"] == "import_successful"
 
     module_subs = [
         sub
@@ -2622,8 +2901,14 @@ async def test_import_prefers_tcp_over_serial(
             context={"source": "user"},
         )
 
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "import_successful"
+    assert result["type"] == FlowResultType.FORM
+
+    result2 = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input={}
+    )
+
+    assert result2["type"] == FlowResultType.ABORT
+    assert result2["reason"] == "import_successful"
     mock_tcp.download_config.assert_awaited_once()
     mock_serial_cls.assert_not_called()
 
@@ -2648,8 +2933,14 @@ async def test_import_continues_on_output_download_failure(
             context={"source": "user"},
         )
 
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "import_successful"
+    assert result["type"] == FlowResultType.FORM
+
+    result2 = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input={}
+    )
+
+    assert result2["type"] == FlowResultType.ABORT
+    assert result2["reason"] == "import_successful"
 
     module_subs = [
         sub
@@ -2690,9 +2981,15 @@ async def test_import_skips_existing_modules(
             context={"source": "user"},
         )
 
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "import_successful"
-    assert result["description_placeholders"]["count"] == "1"
+    assert result["type"] == FlowResultType.FORM
+
+    result2 = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input={}
+    )
+
+    assert result2["type"] == FlowResultType.ABORT
+    assert result2["reason"] == "import_successful"
+    assert result2["description_placeholders"]["count"] == "1"
 
     module_letters = {
         sub.data[CONF_MODULE]

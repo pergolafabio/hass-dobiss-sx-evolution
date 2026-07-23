@@ -20,12 +20,14 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
 )
-from homeassistant.helpers.service_info.usb import UsbServiceInfo
 
 from .const import (
     CONF_CONNECTION_TYPE,
@@ -54,15 +56,32 @@ from .tcp_client import Max200TcpClient
 
 _LOGGER = logging.getLogger(__name__)
 
+MODULE_LETTER_OPTIONS: list[str] = [chr(c) for c in range(ord("A"), ord("Z") + 1)]
+
+PORT_SELECTOR = vol.All(
+    NumberSelector(NumberSelectorConfig(mode=NumberSelectorMode.BOX, min=1, max=65535)),
+    vol.Coerce(int),
+)
+
 CONNECTION_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST): str,
-        vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
-            int, vol.Range(min=1, max=65535)
-        ),
+        vol.Required(CONF_PORT, default=DEFAULT_PORT): PORT_SELECTOR,
         vol.Required(CONF_INTERFACE, default=DEFAULT_INTERFACE): str,
     }
 )
+
+
+def _output_selector() -> vol.All:
+    """Return the vol.All validator for a 1-OUTPUTS_PER_MODULE output number."""
+    return vol.All(
+        NumberSelector(
+            NumberSelectorConfig(
+                mode=NumberSelectorMode.BOX, min=1, max=OUTPUTS_PER_MODULE
+            )
+        ),
+        vol.Coerce(int),
+    )
 
 
 def _probe_bus_sync(connection: ConnectionConfig) -> None:
@@ -115,29 +134,33 @@ def _occupied_outputs_in_module(outputs: dict[str, Any]) -> set[int]:
     return occupied
 
 
+def _lowest_free_output(occupied: set[int]) -> int:
+    """Return the lowest unclaimed output number, or 1 if the module is full."""
+    for candidate in range(1, OUTPUTS_PER_MODULE + 1):
+        if candidate not in occupied:
+            return candidate
+    return 1
+
+
 class DobissConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for DOBISS SX Evolution."""
 
     VERSION = 1
 
     @staticmethod
-    def _get_connection_type_schema() -> vol.Schema:
+    def _get_connection_type_schema(default: str | None = None) -> vol.Schema:
         """Return schema for connection type selection."""
-        connection_options: list[SelectOptionDict] = [
-            SelectOptionDict(
-                label="socketcand (TCP to socketcand daemon)",
-                value=CONNECTION_TYPE_SOCKETCAND,
-            ),
-            SelectOptionDict(
-                label="USB CAN adapter (direct serial connection)",
-                value=CONNECTION_TYPE_USB,
-            ),
-        ]
+        connection_type_key = (
+            vol.Required(CONF_CONNECTION_TYPE, default=default)
+            if default is not None
+            else vol.Required(CONF_CONNECTION_TYPE)
+        )
         return vol.Schema(
             {
-                vol.Required(CONF_CONNECTION_TYPE): SelectSelector(
+                connection_type_key: SelectSelector(
                     SelectSelectorConfig(
-                        options=connection_options,
+                        options=[CONNECTION_TYPE_SOCKETCAND, CONNECTION_TYPE_USB],
+                        translation_key="connection_type",
                         mode=SelectSelectorMode.DROPDOWN,
                     )
                 ),
@@ -226,11 +249,6 @@ class DobissConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="socketcand", data_schema=schema, errors=errors
         )
 
-    async def async_step_usb(self, discovery_info: UsbServiceInfo) -> ConfigFlowResult:
-        """Handle USB discovery of a CAN adapter by Home Assistant core."""
-        self._discovered_usb_device = discovery_info.device
-        return await self.async_step_usb_manual(None)
-
     async def async_step_usb_manual(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -261,18 +279,13 @@ class DobissConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
 
         device_options = await self._build_usb_device_options()
-        default_device = getattr(self, "_discovered_usb_device", None)
-        device_key = (
-            vol.Required(CONF_DEVICE, default=default_device)
-            if default_device
-            else vol.Required(CONF_DEVICE)
-        )
         schema = vol.Schema(
             {
-                device_key: SelectSelector(
+                vol.Required(CONF_DEVICE): SelectSelector(
                     SelectSelectorConfig(
                         options=device_options,
                         mode=SelectSelectorMode.DROPDOWN,
+                        custom_value=True,
                     )
                 ),
                 vol.Optional(CONF_MASTER_DEVICE, default=""): SelectSelector(
@@ -364,7 +377,7 @@ class DobissConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_HOST, default=defaults.get(CONF_HOST, "")): str,
                 vol.Required(
                     CONF_PORT, default=defaults.get(CONF_PORT, DEFAULT_PORT)
-                ): vol.All(int, vol.Range(min=1, max=65535)),
+                ): PORT_SELECTOR,
                 vol.Required(
                     CONF_INTERFACE,
                     default=defaults.get(CONF_INTERFACE, DEFAULT_INTERFACE),
@@ -436,6 +449,7 @@ class DobissConfigFlow(ConfigFlow, domain=DOMAIN):
                     SelectSelectorConfig(
                         options=device_options,
                         mode=SelectSelectorMode.DROPDOWN,
+                        custom_value=True,
                     )
                 ),
                 vol.Optional(
@@ -473,9 +487,17 @@ class DobissConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 errors[CONF_CONNECTION_TYPE] = "invalid_connection_type"
 
+        default_connection_type: str | None = None
+        with contextlib.suppress(ValueError):
+            default_connection_type = self._get_reconfigure_entry().data.get(
+                CONF_CONNECTION_TYPE
+            )
+
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=self._get_connection_type_schema(),
+            data_schema=self._get_connection_type_schema(
+                default=default_connection_type
+            ),
             errors=errors,
         )
 
@@ -524,9 +546,7 @@ class DobissConfigFlow(ConfigFlow, domain=DOMAIN):
         schema = vol.Schema(
             {
                 vol.Required(CONF_HOST, default=defaults[CONF_HOST]): str,
-                vol.Required(CONF_PORT, default=defaults[CONF_PORT]): vol.All(
-                    int, vol.Range(min=1, max=65535)
-                ),
+                vol.Required(CONF_PORT, default=defaults[CONF_PORT]): PORT_SELECTOR,
                 vol.Required(CONF_INTERFACE, default=defaults[CONF_INTERFACE]): str,
                 vol.Optional(
                     CONF_MASTER_DEVICE, default=defaults[CONF_MASTER_DEVICE]
@@ -590,6 +610,7 @@ class DobissConfigFlow(ConfigFlow, domain=DOMAIN):
                     SelectSelectorConfig(
                         options=device_options,
                         mode=SelectSelectorMode.DROPDOWN,
+                        custom_value=True,
                     )
                 ),
                 vol.Optional(
@@ -676,7 +697,14 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
         defaults = user_input or {}
         schema = vol.Schema(
             {
-                vol.Required(CONF_MODULE, default=defaults.get(CONF_MODULE, "A")): str,
+                vol.Required(
+                    CONF_MODULE, default=defaults.get(CONF_MODULE, "A")
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=MODULE_LETTER_OPTIONS,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
                 vol.Optional(CONF_NAME, default=defaults.get(CONF_NAME, "")): str,
                 vol.Optional("dimmable", default=defaults.get("dimmable", False)): bool,
             }
@@ -698,11 +726,18 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
         if outputs:
             menu_options.extend(["edit_output", "remove_output"])
         menu_options.append("edit_module")
+        menu_options.append("done")
 
         return self.async_show_menu(
             step_id="reconfigure",
             menu_options=menu_options,
         )
+
+    async def async_step_done(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Finish the reconfigure loop."""
+        return self.async_abort(reason="reconfigure_successful")
 
     # ------------------------------------------------------------------ #
     # add_light                                                            #
@@ -714,6 +749,8 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
         """Add a light output to this module."""
         errors: dict[str, str] = {}
         subentry = self._get_reconfigure_subentry()
+        outputs: dict[str, Any] = dict(subentry.data.get("outputs", {}))
+        occupied = _occupied_outputs_in_module(outputs)
 
         if user_input is not None:
             output: int = user_input["output"]
@@ -721,28 +758,26 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
 
             if output < 1 or output > OUTPUTS_PER_MODULE:
                 errors["output"] = "invalid_output"
+            elif output in occupied:
+                errors["output"] = "duplicate_output"
             else:
-                outputs: dict[str, Any] = dict(subentry.data.get("outputs", {}))
-                occupied = _occupied_outputs_in_module(outputs)
-                if output in occupied:
-                    errors["output"] = "duplicate_output"
-                else:
-                    outputs[str(output)] = {
-                        "type": "light",
-                        "name": name,
-                    }
-                    new_data = dict(subentry.data) | {"outputs": outputs}
-                    return self.async_update_and_abort(
-                        self._get_entry(),
-                        subentry,
-                        data=new_data,
-                        title=subentry.title,
-                    )
+                outputs[str(output)] = {
+                    "type": "light",
+                    "name": name,
+                }
+                new_data = dict(subentry.data) | {"outputs": outputs}
+                self.hass.config_entries.async_update_subentry(
+                    self._get_entry(), subentry, data=new_data
+                )
+                return await self.async_step_reconfigure()
 
         defaults = user_input or {}
         schema = vol.Schema(
             {
-                vol.Required("output", default=defaults.get("output", 1)): int,
+                vol.Required(
+                    "output",
+                    default=defaults.get("output", _lowest_free_output(occupied)),
+                ): _output_selector(),
                 vol.Optional(CONF_NAME, default=defaults.get(CONF_NAME, "")): str,
             }
         )
@@ -760,6 +795,10 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
         """Add a shutter output pair to this module."""
         errors: dict[str, str] = {}
         subentry = self._get_reconfigure_subentry()
+        outputs: dict[str, Any] = dict(subentry.data.get("outputs", {}))
+        occupied = _occupied_outputs_in_module(outputs)
+        up_default = _lowest_free_output(occupied)
+        down_default = _lowest_free_output(occupied | {up_default})
 
         if user_input is not None:
             up_output: int = user_input["up_output"]
@@ -773,8 +812,6 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
             elif up_output == down_output:
                 errors["base"] = "same_output"
             else:
-                outputs: dict[str, Any] = dict(subentry.data.get("outputs", {}))
-                occupied = _occupied_outputs_in_module(outputs)
                 if up_output in occupied:
                     errors["up_output"] = "duplicate_output"
                 elif down_output in occupied:
@@ -786,20 +823,20 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
                         "name": name,
                     }
                     new_data = dict(subentry.data) | {"outputs": outputs}
-                    return self.async_update_and_abort(
-                        self._get_entry(),
-                        subentry,
-                        data=new_data,
-                        title=subentry.title,
+                    self.hass.config_entries.async_update_subentry(
+                        self._get_entry(), subentry, data=new_data
                     )
+                    return await self.async_step_reconfigure()
 
         defaults = user_input or {}
         schema = vol.Schema(
             {
-                vol.Required("up_output", default=defaults.get("up_output", 1)): int,
                 vol.Required(
-                    "down_output", default=defaults.get("down_output", 2)
-                ): int,
+                    "up_output", default=defaults.get("up_output", up_default)
+                ): _output_selector(),
+                vol.Required(
+                    "down_output", default=defaults.get("down_output", down_default)
+                ): _output_selector(),
                 vol.Optional(CONF_NAME, default=defaults.get(CONF_NAME, "")): str,
             }
         )
@@ -817,6 +854,8 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
         """Add a switch output to this module."""
         errors: dict[str, str] = {}
         subentry = self._get_reconfigure_subentry()
+        outputs: dict[str, Any] = dict(subentry.data.get("outputs", {}))
+        occupied = _occupied_outputs_in_module(outputs)
 
         if user_input is not None:
             output: int = user_input["output"]
@@ -824,28 +863,26 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
 
             if output < 1 or output > OUTPUTS_PER_MODULE:
                 errors["output"] = "invalid_output"
+            elif output in occupied:
+                errors["output"] = "duplicate_output"
             else:
-                outputs: dict[str, Any] = dict(subentry.data.get("outputs", {}))
-                occupied = _occupied_outputs_in_module(outputs)
-                if output in occupied:
-                    errors["output"] = "duplicate_output"
-                else:
-                    outputs[str(output)] = {
-                        "type": "switch",
-                        "name": name,
-                    }
-                    new_data = dict(subentry.data) | {"outputs": outputs}
-                    return self.async_update_and_abort(
-                        self._get_entry(),
-                        subentry,
-                        data=new_data,
-                        title=subentry.title,
-                    )
+                outputs[str(output)] = {
+                    "type": "switch",
+                    "name": name,
+                }
+                new_data = dict(subentry.data) | {"outputs": outputs}
+                self.hass.config_entries.async_update_subentry(
+                    self._get_entry(), subentry, data=new_data
+                )
+                return await self.async_step_reconfigure()
 
         defaults = user_input or {}
         schema = vol.Schema(
             {
-                vol.Required("output", default=defaults.get("output", 1)): int,
+                vol.Required(
+                    "output",
+                    default=defaults.get("output", _lowest_free_output(occupied)),
+                ): _output_selector(),
                 vol.Optional(CONF_NAME, default=defaults.get(CONF_NAME, "")): str,
             }
         )
@@ -875,12 +912,10 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
             else:
                 outputs.pop(chosen)
                 new_data = dict(subentry.data) | {"outputs": outputs}
-                return self.async_update_and_abort(
-                    self._get_entry(),
-                    subentry,
-                    data=new_data,
-                    title=subentry.title,
+                self.hass.config_entries.async_update_subentry(
+                    self._get_entry(), subentry, data=new_data
                 )
+                return await self.async_step_reconfigure()
 
         options: list[SelectOptionDict] = []
         for output_str, cfg in sorted(outputs.items(), key=lambda kv: int(kv[0])):
@@ -965,12 +1000,10 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
             }
             outputs[output_key] = new_cfg
             new_data = dict(subentry.data) | {"outputs": outputs}
-            return self.async_update_and_abort(
-                self._get_entry(),
-                subentry,
-                data=new_data,
-                title=subentry.title,
+            self.hass.config_entries.async_update_subentry(
+                self._get_entry(), subentry, data=new_data
             )
+            return await self.async_step_reconfigure()
 
         schema = vol.Schema(
             {
@@ -1020,12 +1053,10 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
                     "name": current_cfg.get("name", ""),
                 }
                 new_data = dict(subentry.data) | {"outputs": outputs}
-                return self.async_update_and_abort(
-                    self._get_entry(),
-                    subentry,
-                    data=new_data,
-                    title=subentry.title,
+                self.hass.config_entries.async_update_subentry(
+                    self._get_entry(), subentry, data=new_data
                 )
+                return await self.async_step_reconfigure()
 
         defaults = user_input or {}
         current_down = current_cfg.get("down_output", up_output + 1)
@@ -1034,7 +1065,7 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
                 vol.Required(
                     "down_output",
                     default=defaults.get("down_output", current_down),
-                ): int,
+                ): _output_selector(),
             }
         )
         return self.async_show_form(
@@ -1091,7 +1122,14 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
         }
         schema = vol.Schema(
             {
-                vol.Required(CONF_MODULE, default=defaults.get(CONF_MODULE, "A")): str,
+                vol.Required(
+                    CONF_MODULE, default=defaults.get(CONF_MODULE, "A")
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=MODULE_LETTER_OPTIONS,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
                 vol.Optional(CONF_NAME, default=defaults.get(CONF_NAME, "")): str,
                 vol.Optional("dimmable", default=defaults.get("dimmable", False)): bool,
             }
@@ -1104,10 +1142,16 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
 class ModuleImportSubentryFlowHandler(ConfigSubentryFlow):
     """Handle the "Import modules from Max200" subentry flow."""
 
+    _pending_modules: list[tuple[str, int]] | None = None
+    _pending_names: dict[str, dict[int, str]] | None = None
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Download module config from Max200 and create subentries."""
+        """Download module config from Max200, then create the picked subentries."""
+        if user_input is not None:
+            return self._create_module_subentries(user_input)
+
         entry = self._get_entry()
         max200_host = entry.data.get(CONF_MAX200_HOST)
         master_device = entry.data.get(CONF_MASTER_DEVICE)
@@ -1167,17 +1211,58 @@ class ModuleImportSubentryFlowHandler(ConfigSubentryFlow):
             try:
                 all_names[letter] = await dl_names(module_index)
             except Exception as err:  # noqa: BLE001
-                _LOGGER.debug(
+                _LOGGER.warning(
                     "Failed to fetch output names for module %s: %s",
                     letter,
                     err,
                 )
                 all_names[letter] = {}
 
+        self._pending_modules = new_modules
+        self._pending_names = all_names
+
+        modules_desc = "\n".join(
+            f"- Module {letter}: {len(all_names[letter])} outputs"
+            for letter, _module_index in new_modules
+        )
+        dimmer_options = [
+            SelectOptionDict(label=f"Module {letter}", value=letter)
+            for letter, _module_index in new_modules
+        ]
+
+        schema = vol.Schema(
+            {
+                vol.Optional("dimmer_modules", default=[]): SelectSelector(
+                    SelectSelectorConfig(
+                        options=dimmer_options,
+                        multiple=True,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="user",
+            data_schema=schema,
+            description_placeholders={
+                "modules": modules_desc,
+                "count": str(len(new_modules)),
+            },
+        )
+
+    def _create_module_subentries(
+        self, user_input: dict[str, Any]
+    ) -> SubentryFlowResult:
+        """Create the previously downloaded module subentries."""
+        assert self._pending_modules is not None
+        assert self._pending_names is not None
+        entry = self._get_entry()
+        dimmer_modules: list[str] = user_input.get("dimmer_modules", [])
+
         imported = 0
-        for letter, _module_index in new_modules:
+        for letter, _module_index in self._pending_modules:
             outputs: dict[str, dict[str, str]] = {}
-            for output_index, name in all_names[letter].items():
+            for output_index, name in self._pending_names[letter].items():
                 outputs[str(output_index + 1)] = {
                     "type": "light",
                     "name": name,
@@ -1187,7 +1272,7 @@ class ModuleImportSubentryFlowHandler(ConfigSubentryFlow):
                 data=MappingProxyType(
                     {
                         CONF_MODULE: letter,
-                        "dimmable": False,
+                        "dimmable": letter in dimmer_modules,
                         "outputs": outputs,
                     }
                 ),
@@ -1205,6 +1290,11 @@ class ModuleImportSubentryFlowHandler(ConfigSubentryFlow):
 
 
 CONF_MOOD_NUMBER = "mood_number"
+
+MOOD_NUMBER_SELECTOR = vol.All(
+    NumberSelector(NumberSelectorConfig(mode=NumberSelectorMode.BOX, min=0, max=99)),
+    vol.Coerce(int),
+)
 
 
 class MoodSubentryFlowHandler(ConfigSubentryFlow):
@@ -1244,7 +1334,7 @@ class MoodSubentryFlowHandler(ConfigSubentryFlow):
             {
                 vol.Required(
                     CONF_MOOD_NUMBER, default=defaults.get(CONF_MOOD_NUMBER, 0)
-                ): vol.All(int, vol.Range(min=0, max=99)),
+                ): MOOD_NUMBER_SELECTOR,
                 vol.Optional(CONF_NAME, default=defaults.get(CONF_NAME, "")): str,
             }
         )
