@@ -400,7 +400,7 @@
   "issues": {
     "cannot_connect": {
       "title": "DOBISS CAN bus connection lost",
-      "description": "Home Assistant can no longer reach the DOBISS CAN bus at {connection}. Check that the socketcand daemon or USB adapter is available and that the network or USB link is healthy. Home Assistant has already opened a Reconnect dialog for this entry — open the notification, or go to the DOBISS SX Evolution integration page, to confirm or update the connection settings."
+      "description": "Home Assistant can no longer reach the DOBISS CAN bus at {connection}. Check that the socketcand daemon or USB adapter is available and that the network or USB link is healthy. Home Assistant has already opened a Reconnect dialog for this entry: open the notification, or go to the DOBISS SX Evolution integration page, to confirm or update the connection settings."
     }
   }
 }
