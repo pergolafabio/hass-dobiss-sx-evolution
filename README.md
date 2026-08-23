@@ -247,9 +247,9 @@ From each module's **Reconfigure** menu you can manage outputs:
 - **Remove output**: select an existing output to remove (only shown when the module has outputs)
 - **Edit module**: change the module letter, friendly name, or dimmable flag
 
-Output numbers are entered with a 1-12 dropdown-validated number box that
-defaults to the lowest free output on the module. Each output number can
-only be claimed once per module. For shutters, the up and down output
+Output numbers are entered as a 1-12 number, defaulting to the lowest
+free output on the module. Each output number can only be claimed once
+per module. For shutters, the up and down output
 numbers must be different and both unclaimed. When you change an output to
 a shutter, the selected output becomes the up output and you are asked for
 a down output. When you change a shutter to another type, only the up
