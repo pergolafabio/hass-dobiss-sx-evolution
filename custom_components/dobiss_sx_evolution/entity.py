@@ -32,10 +32,8 @@ class DobissEntity(CoordinatorEntity[DobissCoordinator]):
         entry_id = coordinator.config_entry.entry_id
         self._attr_unique_id = f"{subentry_id}-{platform_key}"
         self._attr_name = entity_name
-        # Bypass HA's object_id_base logic (which prepends device name on
-        # some HA versions) by setting the internal suggested object_id
-        # directly.  This gives us full control over the entity_id format:
-        # light.sx_evo_module_a_output_7_centraal
+        # Set object_id directly to bypass HA's device-name-prepending logic;
+        # gives us stable entity_ids like light.sx_evo_module_a_output_7_centraal.
         self.internal_integration_suggested_object_id = slugify(
             f"sx_evo_module_{module}_output_{output}_{entity_name}"
         )

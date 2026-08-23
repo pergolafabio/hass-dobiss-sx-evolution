@@ -86,10 +86,7 @@ class SocketcandConnection:
         )
 
     def make_bus(self) -> can.BusABC:
-        """Open and return a python-can socketcand Bus.
-
-        Must be called from an executor thread.
-        """
+        """Open and return a python-can socketcand Bus. Executor thread only."""
         import can  # noqa: PLC0415
 
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
@@ -132,10 +129,7 @@ class UsbConnection:
         )
 
     def make_bus(self) -> can.BusABC:
-        """Open and return a python-can USB Bus.
-
-        Must be called from an executor thread.
-        """
+        """Open and return a python-can USB Bus. Executor thread only."""
         import can  # noqa: PLC0415
 
         kwargs: dict[str, Any] = (
@@ -231,12 +225,9 @@ class DobissController:
     async def async_setup(self) -> None:
         """Open the bus, request a state dump, then start the read loop.
 
-        The Notifier and AsyncBufferedReader are created here once (via
-        _setup_notifier) and reused by both _collect_initial_state and
-        _read_frames.  This eliminates the gap between discovery and the
-        running read loop -- no frames are lost, and notifier.stop() (which
-        blocks the event loop for up to one second while it joins the reader
-        thread) is never called between the two phases.
+        Notifier/reader are created once and reused by discovery and the
+        read loop so no frames are lost between phases and notifier.stop()
+        (which joins a reader thread) is never called on the hot path.
         """
         await self._open_bus()
         await self._setup_notifier()
@@ -257,10 +248,7 @@ class DobissController:
                 _LOGGER.debug("Error stopping notifier", exc_info=True)
 
     async def _setup_notifier(self) -> None:
-        """Create a fresh AsyncBufferedReader/Notifier for the current bus.
-
-        Safe to call when self._reader/_notifier are already None (post-teardown).
-        """
+        """Create a fresh AsyncBufferedReader/Notifier for the current bus."""
         import can  # noqa: PLC0415
 
         if self._bus is None:
@@ -279,8 +267,7 @@ class DobissController:
 
     async def _open_bus(self) -> None:
         """(Re-)open the CAN bus, closing the old one if any."""
-        # The notifier holds a reader-thread that keeps bus.recv() alive.
-        # Stop it before replacing the bus so the thread exits cleanly.
+        # Tear down notifier first so its reader-thread exits before bus swap.
         await self._teardown_notifier()
         if self._bus is not None:
             old = self._bus
@@ -373,18 +360,10 @@ class DobissController:
         idle: float = _DUMP_DRAIN_IDLE_S,
         timeout: float = DISCOVERY_TIMEOUT_S,
     ) -> None:
-        """Refresh the state cache and wait for the resulting burst to settle.
+        """Dump state and drain until `idle` seconds of silence (max `timeout`).
 
-        Sends a dump request, waits for the first response frame to hit the
-        read loop, then drains until no frame has arrived for `idle` seconds.
-        `timeout` is the overall ceiling.
-
-        We watch _frame_arrival (fired in _ingest_message before the
-        state-match filter) rather than the state-change listener chain:
-        DOBISS often replies with the same states we already cache, so no
-        listener would fire and the wait would sit idle the whole timeout.
-        Using the raw arrival hook lets the refresh return as soon as the
-        response actually starts and finish as soon as the burst settles.
+        Watches _frame_arrival, not the state-change chain: DOBISS often
+        replies with unchanged values so no listener would fire.
         """
         if self._bus is None:
             return
@@ -392,7 +371,6 @@ class DobissController:
             await self._refresh_and_settle_locked(idle, timeout)
 
     async def _refresh_and_settle_locked(self, idle: float, timeout: float) -> None:
-        """Body of async_refresh_and_settle, run while the refresh lock is held."""
         if self._bus is None:
             return
         loop = asyncio.get_running_loop()
@@ -404,17 +382,12 @@ class DobissController:
             try:
                 await asyncio.wait_for(arrival.wait(), timeout=timeout)
             except TimeoutError:
-                # No response at all within the deadline.  Give up and
-                # let the read loop handle any late frames as usual.
                 _LOGGER.warning(
                     "State refresh saw no response within %.1fs, "
                     "state cache may be stale",
                     timeout,
                 )
                 return
-            # Drain the rest of the burst by waiting for `idle` seconds of
-            # silence.  Each new arrival re-sets the event and restarts the
-            # window.
             while True:
                 arrival.clear()
                 remaining = deadline - loop.time()
@@ -423,7 +396,6 @@ class DobissController:
                 try:
                     await asyncio.wait_for(arrival.wait(), timeout=min(idle, remaining))
                 except TimeoutError:
-                    # Idle window elapsed without new frames -> burst is over.
                     return
         finally:
             self._frame_arrival = None
@@ -453,20 +425,8 @@ class DobissController:
                 _LOGGER.exception("Listener %s failed for %s=%s", listener, key, value)
 
     async def _collect_initial_state(self) -> None:
-        """Send a dump request and drain all echoed frames from the bus.
-
-        The DOBISS controller streams each module's outputs in a tight burst
-        after DUMP_REQUEST_FRAME.  We read until every configured module has
-        been seen AND the bus has been quiet for _DUMP_DRAIN_IDLE_S, so the
-        background read loop takes over a clean (empty) TCP receive buffer.
-
-        Using a shared AsyncBufferedReader/Notifier (created in async_setup
-        and stored on self) means:
-        - no gap between discovery and the read loop (no frames dropped), and
-        - notifier.stop() is never called here, so the event loop is never
-          blocked by the thread-join that stop() performs.
-
-        The 15-second hard deadline guards against unresponsive controllers.
+        """Dump-request and drain until every configured module has been seen
+        and the bus is quiet for _DUMP_DRAIN_IDLE_S. Hard-capped by DISCOVERY_TIMEOUT_S.
         """
         if self._bus is None or self._reader is None:
             return
@@ -479,10 +439,10 @@ class DobissController:
         deadline = loop.time() + DISCOVERY_TIMEOUT_S
 
         while True:
-            # Once all modules are seen, switch to a short idle-drain window.
             remaining = deadline - loop.time()
             if remaining <= 0:
                 break
+            # After all modules seen, switch to short idle-drain window.
             timeout = (
                 _DUMP_DRAIN_IDLE_S if seen_modules >= configured_modules else remaining
             )
@@ -491,8 +451,6 @@ class DobissController:
                     reader.get_message(), timeout=min(timeout, remaining)
                 )
             except TimeoutError:
-                # Idle timeout after all modules seen, burst is over.
-                # Hard deadline hit, warn below and hand off anyway.
                 break
             parsed = self._ingest_message(msg)
             if parsed is not None and parsed.module in configured_modules:
@@ -511,7 +469,7 @@ class DobissController:
 
     @callback
     def _raise_repair_issue(self) -> None:
-        """Create a repair issue and reauth flow when the bus is persistently lost."""
+        """Create the repair issue and start reauth when the bus is persistently lost."""
         if self._repair_issue_active:
             return
         self._repair_issue_active = True
@@ -528,9 +486,7 @@ class DobissController:
             translation_placeholders=self.connection.repair_placeholders,
         )
 
-        # Surface a Repair card that jumps straight into the reconfigure flow.
-        # HA deduplicates in-progress reauth flows, so calling this when one is
-        # already active is safe.
+        # HA deduplicates in-progress reauth flows, safe to call while one is active.
         entry = self.hass.config_entries.async_get_entry(self._entry_id)
         if entry is not None:
             entry.async_start_reauth(self.hass)
@@ -544,14 +500,7 @@ class DobissController:
         ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
 
     async def _read_loop(self) -> None:
-        """Background loop: ingest frames, reconnect on failure.
-
-        On any failure (reader exception or bus drop), close the bus,
-        back off, re-open the bus, and re-request the state dump so any
-        wall-switch presses that happened during the gap are caught up.
-        A repair issue is raised the first time backoff reaches its maximum
-        (persistent failure) and cleared upon successful reconnection.
-        """
+        """Ingest frames, reconnect with backoff, re-dump on recovery."""
         backoff = RECONNECT_BACKOFF_INITIAL_S
         while True:
             try:
@@ -568,12 +517,10 @@ class DobissController:
             await asyncio.sleep(backoff)
             try:
                 await self._open_bus()
-                # _open_bus cleared self._reader/_notifier via _teardown_notifier.
-                # Re-create them now, before sending the dump, so that the
-                # echoed dump frames are captured from the first byte.
+                # Re-create notifier before the dump so echoed frames are
+                # captured from the first byte.
                 await self._setup_notifier()
-                # Most recent state may have drifted while we were deaf.
-                # the dump re-seeds the cache via the normal ingest path.
+                # Re-seed the cache: state may have drifted while we were deaf.
                 await self._send_frame(*DUMP_REQUEST_FRAME)
             except asyncio.CancelledError:
                 raise
@@ -585,35 +532,22 @@ class DobissController:
                     exc_info=True,
                 )
                 if new_backoff >= RECONNECT_BACKOFF_MAX_S:
-                    # Backoff has hit its ceiling - surface a repair issue so the
-                    # user knows the connection is persistently unavailable.
+                    # Ceiling hit: surface a repair issue.
                     self._raise_repair_issue()
                 backoff = new_backoff
                 continue
 
             self.reconnect_count += 1
             _LOGGER.info("CAN bus reconnected, state-dump requested")
-            # Connection recovered - remove any outstanding repair issue.
             self._clear_repair_issue()
             backoff = RECONNECT_BACKOFF_INITIAL_S
 
     async def _read_frames(self) -> None:
-        """Inner reader - drives ingest until something throws.
-
-        On the first call after async_setup the shared reader/notifier
-        created there are used directly, so no frames are lost between
-        discovery and steady-state reading.
-
-        On subsequent calls (reconnect path) _read_loop called _setup_notifier
-        before this, so self._reader is already set.
-        """
+        """Inner reader; uses the shared reader/notifier so no frames are lost."""
         if self._bus is None:
             raise RuntimeError("Bus not connected")
 
-        # Reuse the shared reader/notifier if still alive (normal path: both
-        # the first-run case where async_setup created them, and the reconnect
-        # case where _read_loop called _setup_notifier before this).
-        # As a defensive fallback, create them here if somehow absent.
+        # Defensive fallback if reader/notifier were somehow torn down.
         if self._reader is None or self._notifier is None:
             await self._setup_notifier()
         if self._reader is None:
@@ -634,22 +568,17 @@ class DobissController:
         except asyncio.CancelledError:
             raise
         except Exception:
-            # On any non-cancel error, tear down the notifier so the
-            # reconnect path in _read_loop gets a clean slate.
+            # Clean slate for the reconnect path.
             await self._teardown_notifier()
             raise
 
     @callback
     def _ingest_message(self, msg: can.Message) -> StateUpdate | None:
-        """Parse a CAN message and update local state if it matches an output.
+        """Parse an inbound frame and update the state cache.
 
-        The DOBISS controller broadcasts ALL state updates - both dump
-        responses and wall-switch presses - on arbitration ID 0x100FF00.
-        State writes we send on 0x800102 may echo back via SocketCAN
-        loopback, so we explicitly drop those.
-
-        Returns the parsed StateUpdate (if any) so callers can reuse it
-        instead of re-parsing the same frame.
+        DOBISS broadcasts every state on 0x100FF00 (dumps + wall-switch
+        presses). Our writes on 0x800102 may echo back via SocketCAN
+        loopback and are dropped.
         """
         if msg.arbitration_id == CAN_ID_TX_STATE:
             return None
@@ -660,8 +589,8 @@ class DobissController:
             return None
         if update.output < 1 or update.output > OUTPUTS_PER_MODULE:
             return None
-        # Signal the frame arrival BEFORE the state-match filter so a refresh
-        # waiter can settle even when the fresh dump matches the cache.
+        # Signal arrival BEFORE the state-match filter so a refresh waiter
+        # settles even when the dump matches the cache.
         if self._frame_arrival is not None:
             self._frame_arrival.set()
         key = (update.module, update.output)

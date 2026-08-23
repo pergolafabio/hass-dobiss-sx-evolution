@@ -63,12 +63,9 @@ def build_clock_set_packets(dt: datetime) -> tuple[bytes, bytes]:
 def parse_state_frame(data: bytes) -> StateUpdate | None:
     """Parse an inbound state frame.
 
-    Layout: <padding> <module ASCII> <BCD 0-indexed output> <state> <…>
-
-    DOBISS uses BCD symmetrically on the output byte: outputs 11 and 12
-    (zero-indexed 10 and 11) arrive as 0x10 and 0x11, matching the encoding
-    build_state_frame uses on transmit.  A plain +1 decode would misroute
-    those frames to outputs 17 and 18 and their entities would stay off.
+    Layout: <padding> <module ASCII> <BCD 0-indexed output> <state> <…>.
+    Output byte is BCD symmetrically (11 -> 0x10, 12 -> 0x11); a plain +1
+    would misroute those to outputs 17/18.
     """
     if len(data) < 4:
         return None
@@ -84,11 +81,7 @@ def parse_state_frame(data: bytes) -> StateUpdate | None:
 
 
 def build_state_frame(module: str, output: int, state: int) -> tuple[int, bytes] | None:
-    """Build a (can_id, payload) tuple for a state write.
-
-    DOBISS expects BCD encoding for the output byte:
-    zero-indexed output 10 -> 0x10 (not 0x0A), 11 -> 0x11, etc.
-    """
+    """Build (can_id, payload) for a state write. Output byte is BCD-encoded."""
     if len(module) != 1:
         return None
     try:
@@ -121,11 +114,10 @@ def build_config_download_intro() -> bytes:
 
 
 def parse_config_response(data: bytes) -> list[tuple[str, int]]:
-    """Parse a 36-byte ConfigVars response into active modules.
+    """Parse a 36-byte ConfigVars response.
 
-    Returns a list of (module_letter, module_index) for slots that contain
-    a valid ASCII letter.  module_index is the slot position (0-17), needed
-    for EEPROM address calculation when fetching output names.
+    Returns [(letter, module_index)] for slots holding a valid ASCII letter.
+    module_index (0-17) is needed for EEPROM address calculation.
     """
     if len(data) < _MODULES_PER_CONTROLLER:
         return []
@@ -144,11 +136,7 @@ def parse_config_response(data: bytes) -> list[tuple[str, int]]:
 
 
 def output_name_eeprom_addr(module_index: int, output_index: int) -> int:
-    """Calculate EEPROM address for a UitgangVars (u1) record.
-
-    The 0x80 page base goes into addr_hi (high byte), not the low byte.
-    Callers split with >> 8 / & 0xFF.
-    """
+    """EEPROM address for a UitgangVars (u1) record; 0x80 page goes into addr_hi."""
     return 0x8000 + module_index * 384 + output_index * 32
 
 
@@ -166,11 +154,7 @@ def build_output_name_intro(module_index: int, output_index: int) -> bytes:
 
 
 def parse_output_name(data: bytes) -> str | None:
-    """Parse a 32-byte UitgangVars response into an output name.
-
-    Returns None if the output is unconfigured (byte 1 == 0xFF).
-    Non-printable and non-ASCII bytes are dropped.
-    """
+    """Parse a 32-byte UitgangVars response; None if unconfigured (byte 1 == 0xFF)."""
     if len(data) < OUTPUT_NAME_RESPONSE_SIZE:
         return None
     if data[1] == 0xFF:
@@ -188,10 +172,10 @@ MOOD_ADDRESS_BYTE = 0x53
 
 
 def build_mood_frame(mood_number: int) -> tuple[int, bytes] | None:
-    """Build a (can_id, payload) tuple for a mood activation.
+    """Build (can_id, payload) for a mood activation.
 
-    Address byte 0x53 ('S') routes to the mood subsystem. The mood number
-    and action are sent as raw bytes (special addresses skip BCD encoding).
+    Address byte 0x53 ('S') routes to the mood subsystem; number/action are
+    raw bytes (special addresses skip BCD).
     """
     if not 0 <= mood_number <= 99:
         return None
@@ -202,12 +186,7 @@ MOOD_NAME_RESPONSE_SIZE = OUTPUT_NAME_RESPONSE_SIZE
 
 
 def mood_name_eeprom_addr(mood_number: int) -> int:
-    """Calculate EEPROM address for a DescriptionSferenVars (n0) record.
-
-    The 0xC0 page base goes into addr_hi (high byte), the same pattern as
-    the 0x80 page base used by output_name_eeprom_addr for UitgangVars.
-    Callers split with >> 8 / & 0xFF.
-    """
+    """EEPROM address for a DescriptionSferenVars (n0) record; 0xC0 page in addr_hi."""
     return 0xC000 + mood_number * 32
 
 

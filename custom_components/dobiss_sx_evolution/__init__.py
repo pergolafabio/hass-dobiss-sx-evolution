@@ -93,7 +93,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DobissConfigEntry) -> bo
 
     device_registry = dr.async_get(hass)
 
-    # Register the hub as a SERVICE device so per-module `via_device` links resolve.
+    # Hub as SERVICE device so per-module `via_device` links resolve.
     device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, entry.entry_id)},
@@ -103,9 +103,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: DobissConfigEntry) -> bo
         entry_type=dr.DeviceEntryType.SERVICE,
     )
 
-    # Register a device per module subentry so the module surfaces in the
-    # Devices UI.  Placed before platform setup so the via_device link and
-    # device name are available when entities register.
+    # Register module devices before platform setup so via_device resolves
+    # when entities register.
     for sub in entry.subentries.values():
         if sub.subentry_type != SUBENTRY_TYPE_MODULE:
             continue
@@ -121,11 +120,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: DobissConfigEntry) -> bo
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # Reload when subentries change so platforms re-read them and
-    # create/destroy entities accordingly.  _make_reload_listener snapshots
-    # the current connection key and module set so the listener can diff
-    # against the new entry and choose between a full bus reconnect and a
-    # lighter platform-only reload (e.g. adding an output to an existing module).
     entry.async_on_unload(entry.add_update_listener(_make_reload_listener(entry)))
 
     if not hass.services.has_service(DOMAIN, _SERVICE_REFRESH):
@@ -169,14 +163,7 @@ def _connection_key(entry: DobissConfigEntry) -> _ConnectionKey:
 
 
 def _module_config(entry: DobissConfigEntry) -> frozenset[tuple[str, bool]]:
-    """Return the set of (module letter, dimmable) pairs configured in subentries.
-
-    Both the module letter set AND the dimmable flag are bus-topology inputs:
-    toggling `dimmable` reclassifies every light on that module as a dimmer
-    (and vice versa), which affects the controller's `lights` vs. `dimmers`
-    output lists.  Including it in the snapshot ensures a full reload is
-    triggered when it changes.
-    """
+    """Return (module letter, dimmable) pairs; both trigger a full reload on change."""
     return frozenset(
         (sub.data[CONF_MODULE], bool(sub.data.get("dimmable", False)))
         for sub in entry.subentries.values()
@@ -185,13 +172,7 @@ def _module_config(entry: DobissConfigEntry) -> frozenset[tuple[str, bool]]:
 
 
 def _expected_unique_ids(subentry: ConfigSubentry) -> set[str]:
-    """Return the unique_ids the platforms will create for this subentry.
-
-    Mirrors the platform_key formats built by light.py:74 (f"light_{output}"),
-    switch.py:63 (f"switch_{output}"), and cover.py:85 (f"cover_{up}"). Any
-    change to those formats MUST be reflected here or stale-entity pruning
-    will misfire.
-    """
+    """Return unique_ids platforms will create; MUST mirror platform_key formats in light/switch/cover."""
     expected: set[str] = set()
     for output_str, cfg in subentry.data.get("outputs", {}).items():
         kind = cfg.get("type")
@@ -207,14 +188,7 @@ def _expected_unique_ids(subentry: ConfigSubentry) -> set[str]:
 def _prune_stale_entities(
     hass: HomeAssistant, updated_entry: DobissConfigEntry
 ) -> None:
-    """Remove registry entities for outputs that no longer exist or changed type.
-
-    Entity unique_ids are type-scoped, so removing an output or changing its
-    type (e.g. light -> switch) leaves the old entity as an unavailable
-    orphan unless it is explicitly removed here. Only entities belonging to
-    a MODULE subentry of this config entry are ever touched; mood (scene)
-    subentries and hub diagnostic entities are excluded.
-    """
+    """Remove registry entities for removed/retyped outputs; unique_ids are type-scoped."""
     entity_registry = er.async_get(hass)
     module_sub_ids = {
         sub.subentry_id
@@ -238,21 +212,12 @@ def _prune_stale_entities(
 def _make_reload_listener(
     entry: DobissConfigEntry,
 ) -> Callable[[HomeAssistant, DobissConfigEntry], Coroutine[Any, Any, None]]:
-    """Return an update-listener that intelligently reloads on subentry changes.
+    """Update-listener that picks full reload vs platform-only reload.
 
-    The listener snapshots the connection key and module config at the time the
-    entry finishes setup.  When a subentry changes, it compares those snapshots
-    against the new entry to decide:
-
-    - Full reload: connection params, module set, or a module's dimmable flag
-      changed (bus must reconnect or controller must rebuild output lists).
-    - Platform reload: only output-level data changed (output add, remove, or
-      rename, or a subentry title rename).  Module devices are updated in
-      place in the device registry so the rename flows through to the
-      module device name and to entity friendly names via has_entity_name.
-      No bus reconnect is needed.
+    Full reload on connection or module topology change (bus reconnect or
+    controller output-list rebuild). Platform-only reload on output-level
+    edits, so no bus reconnect is needed.
     """
-    # Snapshot taken at setup time so the listener can diff old vs new.
     prev_conn: _ConnectionKey = _connection_key(entry)
     prev_modules: frozenset[tuple[str, bool]] = _module_config(entry)
 
@@ -267,7 +232,6 @@ def _make_reload_listener(
         )
 
         if coordinator is None or new_conn != prev_conn or new_modules != prev_modules:
-            # Connection or module topology changed, full reload required.
             _LOGGER.debug(
                 "Subentry change requires full reload "
                 "(coordinator missing: %s, connection changed: %s, "
@@ -278,20 +242,15 @@ def _make_reload_listener(
             )
             prev_conn = new_conn
             prev_modules = new_modules
-            # A module removal or dimmable-flag toggle can also carry output
-            # changes (the diff is per-subentry, not per-field), so prune
-            # here too before the reload re-creates platforms.
+            # Prune before reload: a module removal can carry output changes too.
             _prune_stale_entities(hass, updated_entry)
             await hass.config_entries.async_reload(updated_entry.entry_id)
             return
 
-        # Only output-level data changed (names, add/remove outputs within
-        # existing modules).  Rebuild the controller's output lists and reload
-        # platforms to re-create entities without touching the bus.
         _LOGGER.debug(
             "Subentry change is output-only, reloading platforms without bus reconnect"
         )
-        prev_modules = new_modules  # unchanged, but keep in sync
+        prev_modules = new_modules
 
         lights, dimmers, shutters, switches = parse_output_lists(updated_entry)
 
@@ -305,8 +264,6 @@ def _make_reload_listener(
             | {s.module for s in shutters}
         )
 
-        # Push any subentry title change to the corresponding module device
-        # so the device name stays in sync without needing a full reload.
         device_registry = dr.async_get(hass)
         for sub in updated_entry.subentries.values():
             if sub.subentry_type != SUBENTRY_TYPE_MODULE:
@@ -319,17 +276,15 @@ def _make_reload_listener(
             if device is not None and device.name != sub.title:
                 device_registry.async_update_device(device.id, name=sub.title)
 
-        # Prune registry entities for outputs that were removed or retyped
-        # before platforms are re-forwarded, so the old unique_id is free to
-        # be re-created under a different platform if the type changed.
+        # Prune retyped outputs before re-forwarding so the old unique_id
+        # is free for a different platform.
         _prune_stale_entities(hass, updated_entry)
 
         await hass.config_entries.async_unload_platforms(updated_entry, PLATFORMS)
         await hass.config_entries.async_forward_entry_setups(updated_entry, PLATFORMS)
 
-        # Refresh the state cache from the bus and wait for the response
-        # burst to settle so newly added entities see the real hardware
-        # state on their first render instead of defaulting to off.
+        # Settle the response burst so new entities render with real state,
+        # not the default off.
         try:
             await ctrl.async_refresh_and_settle()
         except Exception:  # noqa: BLE001
@@ -346,7 +301,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: DobissConfigEntry) -> b
     if unloaded:
         await entry.runtime_data.async_shutdown()
         remaining = hass.config_entries.async_entries(DOMAIN)
-        # The current entry is still in the list until unload completes, exclude it.
+        # Current entry still in the list until unload completes, exclude it.
         if not any(e.entry_id != entry.entry_id for e in remaining):
             hass.services.async_remove(DOMAIN, _SERVICE_REFRESH)
             hass.services.async_remove(DOMAIN, _SERVICE_SYNC_CLOCK)

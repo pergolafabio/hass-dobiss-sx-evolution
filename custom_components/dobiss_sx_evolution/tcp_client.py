@@ -121,19 +121,11 @@ class Max200TcpClient:
     async def download_module_output_names(
         self, module_index: int, count: int
     ) -> dict[int, str]:
-        """u1 batch output name download, connection per record.
+        """u1 batch output name download, one connection per record.
 
-        MaxTool's own LAN client (IL-disassembled) never holds one socket
-        open across multiple separate intro/response exchanges: every LAN
-        command function does exactly one LanSendIntro + one Receive per
-        connect/close cycle. Its "u1" download in particular fetches a
-        whole module's 384-byte block (12 records) in a single exchange
-        rather than looping per output, which this client's per-output
-        framing (inherited from protocol.py) does not do. With no
-        confirmed precedent for reusing one socket across repeated
-        per-output exchanges, this reconnects per record. Revisit if
-        protocol.py grows a whole-module framing to match MaxTool's true
-        one-shot download.
+        MaxTool's LAN client never reuses a socket across intro/response
+        exchanges; it fetches a whole module in one shot which protocol.py
+        does not yet build. Revisit if that framing gets added.
         """
         names: dict[int, str] = {}
         for output_index in range(count):
@@ -149,12 +141,7 @@ class Max200TcpClient:
         return parse_output_name(data)
 
     async def download_mood_names(self, count: int) -> dict[int, str]:
-        """n0 batch mood name download, connection per record.
-
-        Mirrors download_module_output_names: MaxTool's own LAN client never
-        holds one socket open across multiple separate intro/response
-        exchanges, so this reconnects per record.
-        """
+        """n0 batch mood name download, one connection per record. See download_module_output_names."""
         names: dict[int, str] = {}
         for mood_number in range(count):
             name = await self.download_mood_name(mood_number)

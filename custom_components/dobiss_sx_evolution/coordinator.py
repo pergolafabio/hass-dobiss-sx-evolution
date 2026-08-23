@@ -87,11 +87,7 @@ class DobissCoordinator(DataUpdateCoordinator[dict[OutputKey, int]]):
     controller: DobissController
 
     def __init__(self, hass: HomeAssistant, entry: DobissConfigEntry) -> None:
-        """Initialize the coordinator.
-
-        Lights, dimmers, and shutters are derived from the outputs dict
-        stored inside each module subentry.
-        """
+        """Initialize the coordinator."""
         super().__init__(
             hass,
             _LOGGER,
@@ -173,12 +169,7 @@ class DobissCoordinator(DataUpdateCoordinator[dict[OutputKey, int]]):
             )
 
     async def _async_update_data(self) -> dict[OutputKey, int]:
-        """Return the current cached state (no polling).
-
-        Raises UpdateFailed if the CAN bus is not currently connected, so
-        callers that trigger a manual refresh (e.g. async_request_refresh)
-        observe the failure instead of receiving a stale cache silently.
-        """
+        """Return the cached state; raise UpdateFailed if the bus is down."""
         if not self.controller.is_bus_connected:
             raise UpdateFailed(
                 translation_domain=DOMAIN, translation_key="bus_connection_lost"
@@ -201,23 +192,11 @@ class DobissCoordinator(DataUpdateCoordinator[dict[OutputKey, int]]):
     async def async_sync_clock(self, _now: Any = None) -> None:
         """Send current time to the Max200.
 
-        `_now` distinguishes how this was invoked: `async_track_time_interval`
-        always passes the callback timestamp, so `_now is not None` there
-        means "background call", and a serial failure is swallowed (logged)
-        instead of raised, so a transient link hiccup never surfaces as an
-        unhandled task error. The `sync_clock` service calls this directly
-        with no argument (`_now is None`), and a serial failure is left to
-        propagate so the service call fails visibly. The initial sync at
-        setup also calls this with no argument, but that call site wraps its
-        own try/except (see `_async_setup`) since it must never fail entry
-        setup either.
-
-        `last_clock_sync_ok` / `last_clock_sync` are updated for every attempt
-        (both `now`, the time of the attempt, regardless of outcome), so the
-        Max200-link diagnostic entities reflect the most recent try even when
-        it failed. Over TCP, `send_command` is fire-and-forget: "ok" there
-        only means the command was sent without raising, not that the Max200
-        confirmed or applied it.
+        `_now is not None` means the interval fired; serial errors are
+        swallowed. `_now is None` (service call, initial sync) lets serial
+        errors propagate. TCP is fire-and-forget: "ok" only means sent.
+        `last_clock_sync[_ok]` is updated on every attempt for the diagnostic
+        sensors.
         """
         now = dt_util.now()
         if self.tcp_client is not None:

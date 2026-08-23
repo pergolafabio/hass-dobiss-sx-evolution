@@ -19,8 +19,7 @@ from .coordinator import DobissConfigEntry, DobissCoordinator
 from .entity import DobissEntity
 from .protocol import can_to_ha_brightness, can_tx_to_rx, ha_to_can_brightness
 
-# Each write goes directly to the CAN bus - no shared resource needs
-# serialisation at the platform level.
+# Writes go straight to the CAN bus; no shared resource to serialise.
 PARALLEL_UPDATES = 0
 
 
@@ -77,9 +76,7 @@ class DobissLight(DobissEntity, LightEntity):
             output=output,
         )
         self._key = key
-        # Tracks the CAN-scale value we most recently wrote so we can detect
-        # when an external event (wall switch) changes the brightness and know
-        # it is safe to discard the optimistic HA-native brightness.
+        # Last CAN value we wrote; used to detect external (wall-switch) changes.
         self._optimistic_can_value: int | None = None
         if dimmable:
             self._attr_color_mode = ColorMode.BRIGHTNESS
@@ -90,14 +87,7 @@ class DobissLight(DobissEntity, LightEntity):
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Clear the optimistic brightness when an external change arrives.
-
-        The coordinator fires on every state push (wall switch presses as well
-        as echoes of our own writes). When the CAN value reported by the
-        controller differs from what we sent, the change came from outside
-        (e.g. a wall switch) and we must fall back to the coordinator-derived
-        brightness so the slider reflects the real hardware state.
-        """
+        """Drop optimistic brightness when the CAN value differs from what we wrote (external change)."""
         if self._optimistic_can_value is not None:
             current_can = self.coordinator.controller.states.get(self._key, 0)
             if current_can != self._optimistic_can_value:
@@ -112,14 +102,7 @@ class DobissLight(DobissEntity, LightEntity):
 
     @property
     def brightness(self) -> int | None:
-        """Return brightness scaled to 0-255, or None for non-dimmable.
-
-        When we have an optimistic value (set by async_turn_on before the CAN
-        echo returns) we return it verbatim so the HA slider does not snap to
-        the coarser quantised value that the round-trip conversion would produce.
-        Once an external state change is detected by _handle_coordinator_update
-        the optimistic value is cleared and we fall back to the coordinator state.
-        """
+        """Brightness 0-255, or None for non-dimmable. Optimistic value wins until an external change lands."""
         if not self.coordinator.controller.dimmable(self._key):
             return None
         if self._attr_brightness is not None:
@@ -133,21 +116,15 @@ class DobissLight(DobissEntity, LightEntity):
         ha_brightness: int | None = kwargs.get(ATTR_BRIGHTNESS)
         if self.coordinator.controller.dimmable(self._key):
             if ha_brightness is not None:
-                # Store the HA-native brightness optimistically so the slider
-                # does not snap back to the quantised round-trip value while
-                # the CAN echo is in flight.  We also record the CAN-scale
-                # value we are about to send so _handle_coordinator_update can
-                # recognise the echo as ours.
+                # Keep HA-native brightness so the slider doesn't snap to the
+                # quantised round-trip value while the echo is in flight.
                 self._attr_brightness = ha_brightness
                 self._optimistic_can_value = can_tx_to_rx(
                     ha_to_can_brightness(ha_brightness)
                 )
             else:
-                # Turning on without an explicit brightness sends the
-                # controller's "full on" CAN value (MAX_CAN_BRIGHTNESS_TX).
-                # can_to_ha_brightness() assumes the narrower RX echo range
-                # (0-90), so feeding it the TX-scale value overflows past 255.
-                # Set the optimistic HA-native brightness directly instead.
+                # Bare on: send MAX_CAN_BRIGHTNESS_TX. can_to_ha_brightness
+                # would overflow past 255 on TX-scale input.
                 self._attr_brightness = 255
                 self._optimistic_can_value = can_tx_to_rx(MAX_CAN_BRIGHTNESS_TX)
         try:

@@ -54,13 +54,7 @@ async def async_setup_entry(
 
 
 class DobissShutter(DobissEntity, CoverEntity):
-    """A DOBISS-driven shutter / window screen.
-
-    Stateless on the bus - the controller reports no position feedback.
-    `is_closed` returns None so HA shows the canonical "unknown" state for
-    this class of cover, and `assumed_state=True` keeps the open/close/stop
-    buttons always available regardless of the reported state.
-    """
+    """DOBISS-driven shutter. No position feedback; is_closed=None, assumed_state=True."""
 
     _attr_assumed_state = True
     _attr_device_class = CoverDeviceClass.SHADE

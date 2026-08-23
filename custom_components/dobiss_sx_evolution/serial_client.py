@@ -55,13 +55,7 @@ class Max200SerialClient:
             raise ConnectionError(f"Port {self._device}: {err}") from err
 
     def _handshake(self, port: serial.Serial, command: str) -> None:
-        """Drain the ready byte, send 2-char command, verify first char echo.
-
-        The Max200 sends a ready byte when the port opens. We must read
-        (and discard) it before writing the command. After writing, the
-        Max200 echoes the first character as a lock confirmation.
-        Retries on mismatch since the Max200 can be slow to respond.
-        """
+        """Drain the ready byte, send 2-char command, verify first-char echo. Retries on mismatch."""
         last_err: Exception | None = None
         for attempt in range(SERIAL_HANDSHAKE_RETRIES):
             try:
@@ -102,12 +96,7 @@ class Max200SerialClient:
         time.sleep(SERIAL_DELAY_AFTER_ADDR_S)
 
     def sync_clock(self, dt: datetime) -> None:
-        """K0 clock set. Blocking.
-
-        The Max200 drops the payload if the 7 bytes arrive as one burst, so
-        they are paced: a settle after the 'K' handshake echo, then each byte
-        individually with a short gap (mirrors MaxTool's WriteOneByte loop).
-        """
+        """K0 clock set. Blocking. Paces the 7 payload bytes; a burst is dropped."""
         _intro, output = build_clock_set_packets(dt)
         port = self._open()
         try:
@@ -141,10 +130,7 @@ class Max200SerialClient:
     def download_module_output_names(
         self, module_index: int, count: int
     ) -> dict[int, str]:
-        """u1 batch output name download. Single connection for all outputs.
-
-        Returns {output_index: name} for outputs that have a non-empty name.
-        """
+        """u1 batch output name download; returns {output_index: name} for named outputs."""
         time.sleep(SERIAL_SETTLE_BEFORE_OPEN_S)
         port = self._open()
         try:
@@ -169,10 +155,7 @@ class Max200SerialClient:
             port.close()
 
     def download_mood_names(self, count: int) -> dict[int, str]:
-        """n0 batch mood name download. Single connection for all moods.
-
-        Returns {mood_number: name} for moods that have a non-empty name.
-        """
+        """n0 batch mood name download; returns {mood_number: name} for named moods."""
         time.sleep(SERIAL_SETTLE_BEFORE_OPEN_S)
         port = self._open()
         try:
