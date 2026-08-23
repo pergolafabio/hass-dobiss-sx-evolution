@@ -1,4 +1,4 @@
-<h1 align="center">DOBISS SX Evolution - Home Assistant integration</h1>
+<h1 align="center">DOBISS SX Evolution for Home Assistant</h1>
 
 <p align="center">
   <a href="https://github.com/hacs/integration"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=flat-square" alt="HACS Custom"></a>
@@ -352,4 +352,4 @@ If something is not working, try these steps before filing an issue:
 
 ## License
 
-[MIT](LICENSE) - Daan Vervacke ([@DaanVervacke](https://github.com/DaanVervacke))
+[MIT](LICENSE), Daan Vervacke ([@DaanVervacke](https://github.com/DaanVervacke))
