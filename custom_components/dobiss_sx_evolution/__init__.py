@@ -172,7 +172,10 @@ def _module_config(entry: DobissConfigEntry) -> frozenset[tuple[str, bool]]:
 
 
 def _expected_unique_ids(subentry: ConfigSubentry) -> set[str]:
-    """Return unique_ids platforms will create; MUST mirror platform_key formats in light/switch/cover."""
+    """Return unique_ids the platforms will create.
+
+    MUST mirror light/switch/cover platform_key formats.
+    """
     expected: set[str] = set()
     for output_str, cfg in subentry.data.get("outputs", {}).items():
         kind = cfg.get("type")
@@ -188,7 +191,7 @@ def _expected_unique_ids(subentry: ConfigSubentry) -> set[str]:
 def _prune_stale_entities(
     hass: HomeAssistant, updated_entry: DobissConfigEntry
 ) -> None:
-    """Remove registry entities for removed/retyped outputs; unique_ids are type-scoped."""
+    """Remove registry entities for outputs removed or retyped (type-scoped id)."""
     entity_registry = er.async_get(hass)
     module_sub_ids = {
         sub.subentry_id

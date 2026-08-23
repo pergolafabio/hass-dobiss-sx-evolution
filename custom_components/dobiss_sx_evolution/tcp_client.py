@@ -141,7 +141,10 @@ class Max200TcpClient:
         return parse_output_name(data)
 
     async def download_mood_names(self, count: int) -> dict[int, str]:
-        """n0 batch mood name download, one connection per record. See download_module_output_names."""
+        """n0 batch mood name download, one connection per record.
+
+        See download_module_output_names for the reasoning.
+        """
         names: dict[int, str] = {}
         for mood_number in range(count):
             name = await self.download_mood_name(mood_number)

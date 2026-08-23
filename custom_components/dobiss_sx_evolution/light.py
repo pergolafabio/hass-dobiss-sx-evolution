@@ -87,7 +87,7 @@ class DobissLight(DobissEntity, LightEntity):
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Drop optimistic brightness when the CAN value differs from what we wrote (external change)."""
+        """Drop optimistic brightness when the CAN echo differs from what we sent."""
         if self._optimistic_can_value is not None:
             current_can = self.coordinator.controller.states.get(self._key, 0)
             if current_can != self._optimistic_can_value:
@@ -102,7 +102,10 @@ class DobissLight(DobissEntity, LightEntity):
 
     @property
     def brightness(self) -> int | None:
-        """Brightness 0-255, or None for non-dimmable. Optimistic value wins until an external change lands."""
+        """Return brightness 0-255, or None for non-dimmable.
+
+        Optimistic value wins until an external change lands.
+        """
         if not self.coordinator.controller.dimmable(self._key):
             return None
         if self._attr_brightness is not None:

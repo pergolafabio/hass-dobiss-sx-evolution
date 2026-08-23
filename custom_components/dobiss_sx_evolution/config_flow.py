@@ -707,7 +707,6 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
-
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
@@ -731,7 +730,6 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         """Finish the reconfigure loop."""
         return self.async_abort(reason="reconfigure_successful")
-
 
     async def async_step_add_light(
         self, user_input: dict[str, Any] | None = None
@@ -774,7 +772,6 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
         return self.async_show_form(
             step_id="add_light", data_schema=schema, errors=errors
         )
-
 
     async def async_step_add_shutter(
         self, user_input: dict[str, Any] | None = None
@@ -831,7 +828,6 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
             step_id="add_shutter", data_schema=schema, errors=errors
         )
 
-
     async def async_step_add_switch(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
@@ -873,7 +869,6 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
         return self.async_show_form(
             step_id="add_switch", data_schema=schema, errors=errors
         )
-
 
     async def async_step_remove_output(
         self, user_input: dict[str, Any] | None = None
@@ -917,7 +912,6 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
         return self.async_show_form(
             step_id="remove_output", data_schema=schema, errors=errors
         )
-
 
     async def async_step_edit_output(
         self, user_input: dict[str, Any] | None = None
@@ -1050,7 +1044,6 @@ class ModuleSubentryFlowHandler(ConfigSubentryFlow):
             step_id="edit_output_down", data_schema=schema, errors=errors
         )
 
-
     async def async_step_edit_module(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
@@ -1123,7 +1116,7 @@ class ModuleImportSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Show the intro form; download runs in the confirm step so setup is instant."""
+        """Show intro form; download runs in the confirm step so setup opens fast."""
         entry = self._get_entry()
         if not entry.data.get(CONF_MAX200_HOST) and not entry.data.get(
             CONF_MASTER_DEVICE

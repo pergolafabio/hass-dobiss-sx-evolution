@@ -55,7 +55,10 @@ class Max200SerialClient:
             raise ConnectionError(f"Port {self._device}: {err}") from err
 
     def _handshake(self, port: serial.Serial, command: str) -> None:
-        """Drain the ready byte, send 2-char command, verify first-char echo. Retries on mismatch."""
+        """Drain ready byte, send 2-char command, verify first-char echo.
+
+        Retries on mismatch.
+        """
         last_err: Exception | None = None
         for attempt in range(SERIAL_HANDSHAKE_RETRIES):
             try:
@@ -130,7 +133,10 @@ class Max200SerialClient:
     def download_module_output_names(
         self, module_index: int, count: int
     ) -> dict[int, str]:
-        """u1 batch output name download; returns {output_index: name} for named outputs."""
+        """u1 batch output name download.
+
+        Returns {output_index: name} for outputs that have a name.
+        """
         time.sleep(SERIAL_SETTLE_BEFORE_OPEN_S)
         port = self._open()
         try:

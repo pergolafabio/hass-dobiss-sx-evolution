@@ -185,18 +185,13 @@ class DobissController:
         self._reader_task: asyncio.Task[None] | None = None
         self._listeners: list[Callable[[OutputKey, int], None]] = []
         self._repair_issue_active: bool = False
-        # Set by async_refresh_and_settle while it is waiting, and fired from
-        # _ingest_message on every valid inbound frame (before the state-match
-        # filter).  This lets the refresh detect the response burst even when
-        # the fresh values match the cache and would otherwise fire no
-        # state-change listeners.
+        # Fired on every inbound frame before the state-match filter so a
+        # refresh waiter settles even when the dump matches the cache.
         self._frame_arrival: asyncio.Event | None = None
-        # Serialises concurrent async_refresh_and_settle calls so the second
-        # caller does not overwrite the first caller's event.
+        # Serialises concurrent async_refresh_and_settle calls.
         self._refresh_lock: asyncio.Lock = asyncio.Lock()
-        # Reader/notifier created once during setup and reused by _read_frames
-        # so there is never a gap (or a blocking notifier.stop()) between
-        # discovery and the running read loop.
+        # Created once in async_setup, reused by _read_frames; no gap between
+        # discovery and read loop, and no blocking notifier.stop() on the hot path.
         self._reader: can.AsyncBufferedReader | None = None
         self._notifier: can.Notifier | None = None
 
@@ -294,8 +289,6 @@ class DobissController:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._reader_task
             self._reader_task = None
-        # Stop the notifier via the executor so that the reader-thread join
-        # doesn't block the event loop.
         await self._teardown_notifier()
         if self._bus is not None:
             bus = self._bus
@@ -469,7 +462,7 @@ class DobissController:
 
     @callback
     def _raise_repair_issue(self) -> None:
-        """Create the repair issue and start reauth when the bus is persistently lost."""
+        """Create repair issue and start reauth when the bus is persistently lost."""
         if self._repair_issue_active:
             return
         self._repair_issue_active = True

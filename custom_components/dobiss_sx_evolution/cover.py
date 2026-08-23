@@ -54,7 +54,7 @@ async def async_setup_entry(
 
 
 class DobissShutter(DobissEntity, CoverEntity):
-    """DOBISS-driven shutter. No position feedback; is_closed=None, assumed_state=True."""
+    """Shutter with no position feedback: is_closed=None, assumed_state=True."""
 
     _attr_assumed_state = True
     _attr_device_class = CoverDeviceClass.SHADE
