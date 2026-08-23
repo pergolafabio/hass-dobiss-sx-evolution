@@ -1,4 +1,4 @@
-"""Sensor platform for DOBISS SX Evolution - reconnect counter."""
+"""Sensor platform for DOBISS SX Evolution: reconnect counter."""
 
 from __future__ import annotations
 

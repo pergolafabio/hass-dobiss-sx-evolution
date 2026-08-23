@@ -1,4 +1,4 @@
-"""Cover platform for DOBISS SX Evolution - window screens / shutters."""
+"""Cover platform for DOBISS SX Evolution: window screens and shutters."""
 
 from __future__ import annotations
 

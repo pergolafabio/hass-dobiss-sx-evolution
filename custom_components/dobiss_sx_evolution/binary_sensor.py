@@ -1,4 +1,4 @@
-"""Binary sensor platform for DOBISS SX Evolution - CAN bus connectivity."""
+"""Binary sensor platform for DOBISS SX Evolution: CAN bus connectivity."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""DOBISS controller - owns the CAN bus connection and dispatches updates."""
+"""DOBISS controller: owns the CAN bus connection and dispatches updates."""
 
 from __future__ import annotations
 
@@ -51,9 +51,9 @@ RECONNECT_BACKOFF_MAX_S = 60.0
 # DUMP_REQUEST. 150 ms of silence reliably means the burst is over.
 _DUMP_DRAIN_IDLE_S = 0.15
 
-# Fast TCP reachability check - python-can's socketcand client busy-loops for
-# 10s on a closed/unreachable port, spamming the log. We pre-check the socket
-# so we surface OSError in ~2s and skip the noisy retry loop entirely.
+# Fast TCP reachability check. python-can's socketcand client busy-loops for
+# 10s on a closed/unreachable port, spamming the log. Pre-checking the socket
+# surfaces OSError in ~2s and skips the noisy retry loop entirely.
 _TCP_PRECHECK_TIMEOUT_S = 2.0
 
 type OutputKey = tuple[str, int]
@@ -509,7 +509,7 @@ class DobissController:
                 raise
             except Exception:  # noqa: BLE001
                 _LOGGER.warning(
-                    "CAN read loop failed - reconnecting in %.1fs",
+                    "CAN read loop failed, reconnecting in %.1fs",
                     backoff,
                     exc_info=True,
                 )
@@ -527,7 +527,7 @@ class DobissController:
             except Exception:  # noqa: BLE001
                 new_backoff = min(backoff * 2, RECONNECT_BACKOFF_MAX_S)
                 _LOGGER.warning(
-                    "CAN reconnect failed - retrying in %.1fs",
+                    "CAN reconnect failed, retrying in %.1fs",
                     new_backoff,
                     exc_info=True,
                 )
