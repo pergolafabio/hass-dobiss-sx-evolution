@@ -1,8 +1,8 @@
 """DataUpdateCoordinator that wraps the DOBISS CAN controller.
 
-Pure local_push: there is no polling. State updates arrive via
-DobissController._read_loop and are flushed into the coordinator
-via async_set_updated_data.
+Pure local_push, no polling. DobissController._read_loop pushes state
+updates through the listener chain; the coordinator debounces them into
+async_set_updated_data.
 """
 
 from __future__ import annotations

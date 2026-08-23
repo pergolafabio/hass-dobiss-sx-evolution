@@ -220,9 +220,9 @@ class DobissController:
     async def async_setup(self) -> None:
         """Open the bus, request a state dump, then start the read loop.
 
-        Notifier/reader are created once and reused by discovery and the
-        read loop so no frames are lost between phases and notifier.stop()
-        (which joins a reader thread) is never called on the hot path.
+        One notifier/reader spans discovery and the read loop, so we don't
+        lose frames between phases and never call notifier.stop() (which
+        would join the reader thread) on the hot path.
         """
         await self._open_bus()
         await self._setup_notifier()
@@ -570,8 +570,7 @@ class DobissController:
         """Parse an inbound frame and update the state cache.
 
         DOBISS broadcasts every state on 0x100FF00 (dumps + wall-switch
-        presses). Our writes on 0x800102 may echo back via SocketCAN
-        loopback and are dropped.
+        presses). We drop 0x800102 echoes from SocketCAN loopback.
         """
         if msg.arbitration_id == CAN_ID_TX_STATE:
             return None
