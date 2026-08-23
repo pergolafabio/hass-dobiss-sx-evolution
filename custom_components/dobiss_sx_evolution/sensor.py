@@ -35,7 +35,7 @@ async def async_setup_entry(
 
 
 class DobissReconnectCount(CoordinatorEntity[DobissCoordinator], SensorEntity):
-    """Sensor tracking the number of CAN bus reconnections since last load."""
+    """Number of CAN bus reconnections since load."""
 
     _attr_has_entity_name = True
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
@@ -59,7 +59,7 @@ class DobissReconnectCount(CoordinatorEntity[DobissCoordinator], SensorEntity):
 
 
 class DobissLastClockSync(CoordinatorEntity[DobissCoordinator], SensorEntity):
-    """Sensor exposing the timestamp of the last Max200 clock sync attempt."""
+    """Timestamp of the last Max200 clock sync attempt."""
 
     _attr_has_entity_name = True
     _attr_device_class = SensorDeviceClass.TIMESTAMP

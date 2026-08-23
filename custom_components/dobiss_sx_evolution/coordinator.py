@@ -81,7 +81,7 @@ def parse_output_lists(
 
 
 class DobissCoordinator(DataUpdateCoordinator[dict[OutputKey, int]]):
-    """Coordinator exposing the controller's state cache to entities."""
+    """Passes the controller's state cache to entities."""
 
     config_entry: DobissConfigEntry
     controller: DobissController

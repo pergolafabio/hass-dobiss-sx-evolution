@@ -38,7 +38,7 @@ def build_clock_set_packets(dt: datetime) -> tuple[bytes, bytes]:
     convention is Sunday=1 (Sun=1..Sat=7), so isoweekday() (Monday=1) must be
     rotated with ``% 7 + 1``.
 
-    Serial callers must additionally pace the 7 output bytes (see
+    Serial callers must also pace the 7 output bytes (see
     Max200SerialClient.sync_clock); TCP sends intro+output as one stream.
     """
     intro = bytearray(16)

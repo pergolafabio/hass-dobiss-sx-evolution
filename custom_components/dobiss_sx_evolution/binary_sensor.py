@@ -32,7 +32,7 @@ async def async_setup_entry(
 
 
 class DobissBusConnectivity(CoordinatorEntity[DobissCoordinator], BinarySensorEntity):
-    """Binary sensor indicating whether the CAN bus connection is alive."""
+    """True when the CAN bus connection is alive."""
 
     _attr_has_entity_name = True
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
@@ -55,7 +55,7 @@ class DobissBusConnectivity(CoordinatorEntity[DobissCoordinator], BinarySensorEn
 
 
 class DobissMax200LinkStatus(CoordinatorEntity[DobissCoordinator], BinarySensorEntity):
-    """Binary sensor indicating whether the last Max200 clock sync succeeded."""
+    """True when the last Max200 clock sync succeeded."""
 
     _attr_has_entity_name = True
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
